@@ -1,0 +1,1555 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SPY vs SPY (FC Style)</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    background-color: #000; color: #fff; font-family: "Courier New", Courier, monospace;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 100vh; min-height: 100dvh; overflow: hidden; touch-action: manipulation;
+  }
+  #app {
+    width: 100%; max-width: 480px; height: 100vh; height: 100dvh; max-height: 860px;
+    display: flex; flex-direction: column; justify-content: space-between; position: relative; background: #000;
+  }
+  #canvas-wrap { position: relative; width: 100%; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #000; }
+  canvas { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; image-rendering: crisp-edges; display: block; cursor: pointer; }
+  #top-bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; background: #111; border-bottom: 2px solid #333; font-size: 12px; z-index: 10; }
+  .mini-btn { background: #222; color: #fff; border: 2px solid #fff; border-radius: 4px; padding: 3px 8px; font-family: inherit; font-size: 11px; font-weight: bold; cursor: pointer; }
+  .mini-btn:active { background: #fff; color: #000; }
+  #controls { display: none; grid-template-columns: 1fr 1.25fr; gap: 8px; padding: 8px 10px 12px; background: #0a0a0a; border-top: 2px solid #333; z-index: 10; }
+  #controls.active { display: grid; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 40px); gap: 4px; justify-content: center; align-content: center; }
+  .dpad-btn { background: #222; border: 2px solid #888; border-radius: 6px; color: #fff; font-size: 16px; font-weight: bold; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none; }
+  .dpad-btn.on, .dpad-btn:active { background: #fff; color: #000; }
+  .dpad-empty { visibility: hidden; }
+  .action-pad { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-content: center; }
+  .act-btn { background: #1d1d1d; border: 2px solid #fff; border-radius: 8px; color: #fff; font-family: inherit; font-size: 11px; font-weight: bold; padding: 9px 4px; text-align: center; cursor: pointer; box-shadow: 0 3px 0 #555; touch-action: manipulation; }
+  .act-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #555; background: #fff; color: #000; }
+  .act-red { border-color: #ff5c7c; color: #ff99ad; }
+  .act-green { border-color: #38d65f; color: #8ff0a4; }
+  .act-yellow { border-color: #ffd447; color: #ffe899; }
+  .act-blue { border-color: #5cc8ff; color: #a6e2ff; }
+  .act-orange { border-color: #ff9d3c; color: #ffcb8f; }
+  #help { display: none; position: absolute; inset: 0; z-index: 30; background: rgba(0,0,0,.95); overflow-y: auto; padding: 14px 16px 24px; font-family: system-ui, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; font-size: 13px; line-height: 1.6; }
+  #help h2 { font-size: 15px; color: #ffd447; margin: 12px 0 4px; border-bottom: 1px solid #444; }
+  #help h2:first-child { margin-top: 0; }
+  #help td { padding: 2px 8px 2px 0; vertical-align: top; }
+  #help .close { position: sticky; top: 0; float: right; }
+  #help b { color: #8ff0a4; }
+  #net-dialog { display:none; position:absolute; inset:0; z-index:50; background:rgba(0,0,0,.88); align-items:center; justify-content:center; padding:20px; font-family:system-ui,sans-serif; }
+  #net-dialog .panel { width:100%; max-width:360px; background:#171717; border:2px solid #ffd447; border-radius:10px; padding:18px; text-align:center; }
+  #net-code { width:100%; padding:12px 8px; margin:12px 0; background:#050505; color:#8ff0a4; border:1px solid #777; font: bold 15px monospace; text-align:center; user-select:text; -webkit-user-select:text; }
+  #net-dialog button { padding:10px 14px; margin:4px; border:1px solid white; border-radius:6px; background:#292929; color:white; font-weight:bold; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top-bar">
+    <span id="status-hint">SPY vs SPY [FC] NET4</span>
+    <div style="display:flex; gap:6px;">
+      <button class="mini-btn" onclick="startOnlineMenu()">NET PLAY</button>
+      <button class="mini-btn" onclick="toggleHelp()">?</button>
+      <button class="mini-btn" id="btn-map" onclick="toggleMap()">MAP (M)</button>
+      <button class="mini-btn" id="btn-mute" onclick="toggleMute()">SFX: ON</button>
+    </div>
+  </div>
+  <div id="canvas-wrap">
+    <canvas id="gameCanvas" width="320" height="240"></canvas>
+  </div>
+  <div id="controls">
+    <div class="dpad">
+      <div class="dpad-empty"></div>
+      <div class="dpad-btn" data-key="T_U">▲</div>
+      <div class="dpad-empty"></div>
+      <div class="dpad-btn" data-key="T_L">◀</div>
+      <div class="dpad-btn" data-key="T_D">▼</div>
+      <div class="dpad-btn" data-key="T_R">▶</div>
+    </div>
+    <div class="action-pad">
+      <button class="act-btn act-yellow" onclick="triggerPlayerAction('search')">SEARCH<br>(Space)</button>
+      <button class="act-btn act-orange" onclick="triggerPlayerAction('punch')">PUNCH<br>(C)</button>
+      <button class="act-btn act-red" onclick="triggerPlayerAction('trap')">SET TRAP<br>(Z)</button>
+      <button class="act-btn act-green" onclick="triggerPlayerAction('cycle')">TRAP ▶<br>(X)</button>
+      <button class="act-btn act-blue" onclick="triggerPlayerAction('hide')">HIDE<br>(V)</button>
+      <button class="act-btn" onclick="toggleMap()">MAP<br>(M)</button>
+    </div>
+  </div>
+  <div id="net-dialog" role="dialog" aria-modal="true">
+    <div class="panel">
+      <h3 style="color:#ffd447">NET PLAY / 通信対戦</h3>
+      <div id="net-menu">
+        <p style="font-size:13px;margin:12px 0">対戦方法を選んでください</p>
+        <div><button onclick="hostOnline()">部屋を作る（ホスト）</button></div>
+        <div style="margin-top:8px"><input id="net-join-code" placeholder="相手の4桁コード" autocomplete="off" spellcheck="false" style="width:100%;padding:11px;background:#050505;color:#fff;border:1px solid #777;border-radius:5px;font:14px monospace;user-select:text"></div>
+        <div><button onclick="joinOnline()">コードで参加</button><button onclick="closeNetDialog()">閉じる</button></div>
+      </div>
+      <div id="net-host-panel" style="display:none">
+        <p style="font-size:13px;margin-top:8px">この4桁コードを相手に送ってください</p>
+        <input id="net-code" readonly onclick="this.select()" aria-label="4桁コード">
+        <div><button onclick="copyNetCode()">コードをコピー</button><button onclick="closeNetDialog()">閉じる</button></div>
+      </div>
+      <p id="net-copy-status" style="font-size:12px;color:#8ff0a4;margin-top:8px"></p>
+      <p id="net-error" style="font-size:12px;color:#ff9999;margin-top:8px"></p>
+    </div>
+  </div>
+  <div id="help">
+    <button class="mini-btn close" onclick="toggleHelp()">CLOSE ✕</button>
+    <h2>目的</h2>
+    <p>家具に隠された <b>カバン</b>・<b>設計図</b>・<b>鍵</b>・<b>パスポート</b>・<b>お金</b> を集め、出口(飛行機マークの黄色いドア)から相手より先に脱出。制限時間が0になると負け。死亡(K.O.)すると時間が減ります。</p>
+    <p>カバン無しでは手に1つしか持てません。カバンがあれば4つ全部しまえます(トレーニングは「カバン+何か1つ」でOK)。</p>
+    <h2>操作</h2>
+    <table>
+      <tr><td><b>移動</b></td><td>矢印キー / WASD / 十字ボタン</td></tr>
+      <tr><td><b>Space</b></td><td>家具を調べる・はしごを登る/降りる・出口に入る</td></tr>
+      <tr><td><b>Z / X</b></td><td>罠を仕掛ける / 罠の種類を切替</td></tr>
+      <tr><td><b>C</b></td><td>殴る(同じ部屋のとき)</td></tr>
+      <tr><td><b>V</b></td><td>手に持ったアイテムを近くの家具に隠す</td></tr>
+      <tr><td><b>M</b></td><td>マップ(ゲームは一時停止)</td></tr>
+    </table>
+    <p style="margin-top:6px">VS PLAYER: 1P = WASD + F(調べる) G(罠) T(切替) H(殴る) Y(隠す) / 2P = 矢印 + K L O ;(殴る) P(隠す)</p>
+    <h2>罠と解除アイテム</h2>
+    <table>
+      <tr><td><b>DYNAMITE</b></td><td>家具に設置。調べると爆発。<br>解除: 赤い消火箱の <b>WATER</b></td></tr>
+      <tr><td><b>SPRING</b></td><td>家具に設置。調べると弾き飛ばされ、壁に激突して死亡。<br>解除: 白い工具箱の <b>PLIERS</b></td></tr>
+      <tr><td><b>BUCKET</b></td><td>ドアの近くで設置。開けると感電。<br>解除: コートラックの <b>UMBRELLA</b></td></tr>
+      <tr><td><b>TIME BOMB</b></td><td>部屋に設置。中に誰かいる間だけカウントが進み、10秒で全員爆死。解除不可。</td></tr>
+    </table>
+    <p style="margin-top:6px">罠は設置した本人にも作動します。罠の位置は仕掛けた側の画面にだけ赤い印が出ます。</p>
+  </div>
+</div>
+
+<script>
+/**
+ * SPY vs. SPY (1986 FC Style) - Single-file Retro Canvas Game
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+const W = 320, H = 240;
+
+const STATE = { TITLE: 'TITLE', SELECT: 'SELECT', MAP: 'MAP', PLAY: 'PLAY', GAMEOVER: 'GAMEOVER' };
+let currentState = STATE.TITLE;
+let mode = 'VS COM';
+let level = 5;
+let selectCursor = 1;
+let muted = false;
+let gameOverMsg = '';
+let winner = '';
+let globalTime = 0;
+let helpOpen = false;
+
+// Online play: PeerJS WebRTC data channel. The host alone simulates the game.
+let netPeer = null, netConn = null, netRole = null;
+let netReady = false, netLastSnapshot = 0, netRemoteKeys = {};
+let netStatus = 'OFFLINE';
+const NET_TICK_MS = 50;
+
+// ---------------------------------------------------------------- Audio
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playBeep(freq, dur, type = 'square', vol = 0.08) {
+  if (muted || !audioCtx) return;
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
+}
+function sfxStep() { playBeep(140 + Math.random() * 30, 0.04, 'triangle', 0.05); }
+function sfxDoor() { playBeep(220, 0.08, 'square', 0.07); setTimeout(() => playBeep(330, 0.1, 'square', 0.06), 60); }
+function sfxSearch() { playBeep(440, 0.06, 'square', 0.06); setTimeout(() => playBeep(580, 0.08, 'square', 0.06), 50); }
+function sfxGetItem() {
+  playBeep(523, 0.08, 'square', 0.08);
+  setTimeout(() => playBeep(659, 0.08, 'square', 0.08), 80);
+  setTimeout(() => playBeep(784, 0.14, 'square', 0.08), 160);
+}
+function sfxTrapSet() { playBeep(280, 0.07, 'sawtooth', 0.07); setTimeout(() => playBeep(180, 0.09, 'sawtooth', 0.07), 70); }
+function sfxBoom() { playBeep(110, 0.35, 'sawtooth', 0.14); playBeep(65, 0.45, 'square', 0.12); }
+function sfxHit() { playBeep(180, 0.08, 'sawtooth', 0.1); }
+function sfxPunch() { playBeep(150, 0.05, 'square', 0.09); setTimeout(() => playBeep(90, 0.07, 'sawtooth', 0.09), 30); }
+function sfxTick() { playBeep(900, 0.03, 'square', 0.05); }
+function sfxWin() { [523, 659, 784, 1046].forEach((n, i) => setTimeout(() => playBeep(n, 0.16, 'square', 0.09), i * 130)); }
+function toggleMute() {
+  muted = !muted;
+  document.getElementById('btn-mute').textContent = muted ? 'SFX: OFF' : 'SFX: ON';
+}
+
+
+// ---------------------------------------------------------------- Online host-synchronized multiplayer
+function loadPeerLibrary() {
+  return new Promise((resolve, reject) => {
+    if (window.Peer) return resolve();
+    const script = document.createElement('script');
+    script.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+    script.onload = () => window.Peer ? resolve() : reject(new Error('PeerJSの読み込みに失敗しました'));
+    script.onerror = () => reject(new Error('PeerJSを読み込めません。通信環境を確認してください'));
+    document.head.appendChild(script);
+  });
+}
+function closeNetDialog() {
+  document.getElementById('net-dialog').style.display = 'none';
+}
+function startOnlineMenu() {
+  if (netPeer) {
+    if (!confirm('オンライン接続を切断しますか？')) return;
+    disconnectOnline();
+    return;
+  }
+  document.getElementById('net-menu').style.display = 'block';
+  document.getElementById('net-host-panel').style.display = 'none';
+  document.getElementById('net-copy-status').textContent = '';
+  document.getElementById('net-error').textContent = '';
+  document.getElementById('net-dialog').style.display = 'flex';
+}
+async function copyNetCode() {
+  const field = document.getElementById('net-code');
+  field.focus(); field.select();
+  try {
+    if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(field.value);
+    else if (!document.execCommand('copy')) throw new Error('copy failed');
+    document.getElementById('net-copy-status').textContent = 'コピーしました！相手に貼り付けて送れます。';
+  } catch (_) {
+    document.getElementById('net-copy-status').textContent = 'コードを選択しました。コピー操作をしてください。';
+  }
+}
+async function hostOnline() {
+  document.getElementById('net-error').textContent = '部屋を作成しています…';
+  try {
+    await loadPeerLibrary();
+    netRole = 'host'; netStatus = '相手を待っています';
+    const shortRoomCode = String(Math.floor(1000 + Math.random() * 9000));
+    netPeer = new Peer(shortRoomCode);
+    netPeer.on('open', id => {
+      document.getElementById('net-menu').style.display = 'none';
+      document.getElementById('net-host-panel').style.display = 'block';
+      document.getElementById('net-code').value = id;
+      document.getElementById('net-copy-status').textContent = '';
+      document.getElementById('net-error').textContent = '';
+      document.getElementById('net-dialog').style.display = 'flex';
+      document.getElementById('status-hint').textContent = 'HOST WAIT: ' + id;
+    });
+    netPeer.on('connection', conn => {
+      if (netConn) { conn.close(); return; }
+      netConn = conn;
+      conn.on('open', () => {
+        mode = 'ONLINE'; netReady = true; netStatus = 'HOST';
+        startNewGame();
+        document.getElementById('status-hint').textContent = 'ONLINE HOST | LV ' + level;
+        sendNetSnapshot(true);
+      });
+      conn.on('data', handleHostMessage);
+      conn.on('close', () => { netReady = false; netStatus = '相手が切断'; document.getElementById('status-hint').textContent = '相手が切断しました'; });
+    });
+    netPeer.on('error', e => {
+      document.getElementById('net-error').textContent = '通信エラー: ' + e.message;
+      disconnectOnline();
+      document.getElementById('net-dialog').style.display = 'flex';
+    });
+  } catch (e) {
+    document.getElementById('net-error').textContent = e.message;
+    disconnectOnline();
+    document.getElementById('net-dialog').style.display = 'flex';
+  }
+}
+async function joinOnline() {
+  const hostId = document.getElementById('net-join-code').value.trim();
+  if (!hostId) {
+    document.getElementById('net-error').textContent = '4桁コードを入力してください';
+    return;
+  }
+  document.getElementById('net-error').textContent = '接続しています…';
+  try {
+    await loadPeerLibrary();
+    netRole = 'guest'; netStatus = '接続中';
+    netPeer = new Peer();
+    netPeer.on('open', () => {
+      netConn = netPeer.connect(hostId.trim(), { reliable: true });
+      netConn.on('open', () => {
+        netReady = true; netStatus = 'GUEST';
+        mode = 'ONLINE';
+        document.getElementById('status-hint').textContent = 'ONLINE GUEST | 接続済み';
+        document.getElementById('controls').classList.add('active');
+        ensureAudio();
+      });
+      netConn.on('data', handleGuestMessage);
+      netConn.on('close', () => { netReady = false; netStatus = '切断'; document.getElementById('status-hint').textContent = 'ホストとの接続が切れました'; });
+    });
+    netPeer.on('error', e => {
+      document.getElementById('net-error').textContent = '通信エラー: ' + e.message;
+      disconnectOnline();
+      document.getElementById('net-dialog').style.display = 'flex';
+    });
+  } catch (e) {
+    document.getElementById('net-error').textContent = e.message;
+    disconnectOnline();
+    document.getElementById('net-dialog').style.display = 'flex';
+  }
+}
+function disconnectOnline() {
+  netReady = false; netRole = null; netStatus = 'OFFLINE'; netRemoteKeys = {};
+  try { if (netConn) netConn.close(); if (netPeer) netPeer.destroy(); } catch (_) {}
+  netConn = null; netPeer = null;
+  if (currentState === STATE.PLAY || currentState === STATE.MAP) currentState = STATE.SELECT;
+  document.getElementById('controls').classList.remove('active');
+  document.getElementById('status-hint').textContent = 'SPY vs SPY [FC]';
+}
+function netSend(data) {
+  if (netConn && netConn.open) netConn.send(data);
+}
+function packNetState() {
+  return {
+    type: 'state', currentState, level, mode, globalTime, winner, gameOverMsg,
+    rooms, floorDims, exitKey, fid,
+    whiteSpy: {...whiteSpy, searched: [...whiteSpy.searched]},
+    blackSpy: {...blackSpy, searched: [...blackSpy.searched]}
+  };
+}
+function sendNetSnapshot(force = false) {
+  if (netRole !== 'host' || !netReady || !netConn) return;
+  const now = performance.now();
+  if (!force && now - netLastSnapshot < NET_TICK_MS) return;
+  netLastSnapshot = now;
+  try { netSend(packNetState()); } catch (e) { console.warn('snapshot failed', e); }
+}
+function handleHostMessage(msg) {
+  if (!msg || !netReady) return;
+  if (msg.type === 'keys') netRemoteKeys = msg.keys || {};
+  else if (msg.type === 'action' && blackSpy && currentState === STATE.PLAY) doAction(blackSpy, msg.action);
+  else if (msg.type === 'map') { toggleMap(); sendNetSnapshot(true); }
+}
+function handleGuestMessage(msg) {
+  if (!msg || msg.type !== 'state') return;
+  currentState = msg.currentState; level = msg.level; mode = 'ONLINE';
+  globalTime = msg.globalTime; winner = msg.winner; gameOverMsg = msg.gameOverMsg;
+  rooms = msg.rooms; floorDims = msg.floorDims; exitKey = msg.exitKey; fid = msg.fid;
+  whiteSpy = {...msg.whiteSpy, searched: new Set(msg.whiteSpy.searched || [])};
+  blackSpy = {...msg.blackSpy, searched: new Set(msg.blackSpy.searched || [])};
+  document.getElementById('controls').classList.toggle('active', currentState === STATE.PLAY || currentState === STATE.MAP);
+}
+function sendGuestKeys() {
+  if (netRole !== 'guest' || !netReady) return;
+  const keysNow = {};
+  ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].forEach(k => keysNow[k] = !!keys[k]);
+  netSend({type:'keys', keys:keysNow});
+}
+
+// ---------------------------------------------------------------- Data
+const PALETTES = [
+  { wall: '#f8f8f8', floor: '#ffffff', stripe: '#d8d8d8', door: '#f06e58' },
+  { wall: '#66d4f8', floor: '#d8f6ff', stripe: '#66d4f8', door: '#f06e58' },
+  { wall: '#f888f0', floor: '#ffe8ff', stripe: '#f078e8', door: '#f06e58' },
+  { wall: '#ffd830', floor: '#fffbe0', stripe: '#ffd830', door: '#f06e58' },
+];
+const GREY_PAL = { wall: '#9a9a9a', floor: '#e2e2e2', stripe: '#888888', door: '#e86e58' };
+
+const SECRETS = ['PAPERS', 'KEY', 'PASSPORT', 'MONEY'];
+const TOOLS = ['WATER', 'PLIERS', 'UMBRELLA'];
+const TOOL_FURN = { WATER: 'fire', PLIERS: 'toolbox', UMBRELLA: 'rack' };
+const SECRET_STYLE = { PAPERS: ['P', '#e8d878'], KEY: ['K', '#ffd447'], PASSPORT: ['ID', '#6cc8ff'], MONEY: ['$', '#6fdc6f'] };
+
+// Family Computer version: wire-gun removed, time bomb is a room trap
+const TRAPS = [
+  { id: 'DYNAMITE', target: 'furn', counter: 'WATER',    name: 'DYNAMITE' },
+  { id: 'SPRING',   target: 'furn', counter: 'PLIERS',   name: 'SPRING' },
+  { id: 'BUCKET',   target: 'door', counter: 'UMBRELLA', name: 'BUCKET' },
+  { id: 'TIMEBOMB', target: 'room', counter: null,       name: 'TIME BOMB' },
+];
+const trapDef = id => TRAPS.find(t => t.id === id);
+
+const KO_PENALTY = 40;     // seconds lost per death
+const BOMB_SECONDS = 10;
+const PUNCH_DMG = 20;
+
+// Level -> map size (higher level = bigger / more complex)
+const CONFIGS = [null,
+  { w: 3, h: 3, f2: null, links: [] },
+  { w: 3, h: 4, f2: null, links: [] },
+  { w: 5, h: 3, f2: null, links: [] },
+  { w: 5, h: 4, f2: null, links: [] },
+  { w: 5, h: 5, f2: null, links: [] },
+  { w: 5, h: 5, f2: { w: 2, h: 2 }, links: [[1, 1, 0, 0]] },
+  { w: 5, h: 5, f2: { w: 3, h: 3 }, links: [[1, 1, 0, 0], [3, 3, 2, 2]] },
+  { w: 7, h: 5, f2: { w: 3, h: 3 }, links: [[1, 1, 0, 0], [5, 3, 2, 2], [3, 2, 1, 2]] },
+];
+const DIRV = { L: [-1, 0], R: [1, 0], U: [0, -1], D: [0, 1] };
+const OPP = { L: 'R', R: 'L', U: 'D', D: 'U' };
+const DOORPOS = { L: { x: 24, y: 78 }, R: { x: 216, y: 78 }, U: { x: 120, y: 57 }, D: { x: 120, y: 102 } };
+
+let rooms = {};
+let floorDims = [];
+let exitKey = '';
+let fid = 0;
+const rKey = (f, x, y) => `${f},${x},${y}`;
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+}
+function mkFurn(x, y) {
+  const types = ['chest', 'desk', 'shelf'];
+  return { id: ++fid, type: types[Math.floor(Math.random() * types.length)], x, y, items: [], tool: null, trap: null };
+}
+
+function buildEmbassy() {
+  rooms = {}; fid = 0;
+  const cfg = CONFIGS[level];
+  floorDims = [{ w: cfg.w, h: cfg.h }];
+  if (cfg.f2) floorDims.push(cfg.f2);
+
+  floorDims.forEach((d, f) => {
+    for (let y = 0; y < d.h; y++) {
+      for (let x = 0; x < d.w; x++) {
+        rooms[rKey(f, x, y)] = {
+          f, x, y,
+          pal: PALETTES[(x + y + f * 2) % PALETTES.length],
+          doors: { L: x > 0, R: x < d.w - 1, U: y > 0, D: y < d.h - 1 },
+          doorTraps: { L: null, R: null, U: null, D: null },
+          furn: [mkFurn(60, 60), mkFurn(176, 64)],
+          ladder: null, isExit: false, bomb: null
+        };
+      }
+    }
+  });
+
+  cfg.links.forEach(([x1, y1, x2, y2]) => {
+    rooms[rKey(0, x1, y1)].ladder = { toF: 1, toX: x2, toY: y2 };
+    rooms[rKey(1, x2, y2)].ladder = { toF: 0, toX: x1, toY: y1 };
+  });
+
+  exitKey = rKey(0, Math.floor(cfg.w / 2), 0);
+  rooms[exitKey].isExit = true;
+
+  // furniture pool excluding the two start rooms
+  const starts = [rKey(0, 0, cfg.h - 1), rKey(0, cfg.w - 1, cfg.h - 1)];
+  const pool = [];
+  Object.entries(rooms).forEach(([k, rm]) => {
+    if (starts.includes(k)) return;
+    rm.furn.forEach(fn => pool.push(fn));
+  });
+  shuffle(pool);
+  // tool furniture (infinite supply)
+  TOOLS.forEach(t => {
+    const fn = pool.pop();
+    fn.type = TOOL_FURN[t];
+    fn.tool = t;
+  });
+  // secrets: BAG + 4 items in distinct furniture
+  ['BAG', ...SECRETS].forEach(it => pool.pop().items.push(it));
+}
+
+// ---------------------------------------------------------------- Spies
+function createSpy(name, f, x, y) {
+  return {
+    name, color: name, f, rx: x, ry: y,
+    px: 120, py: 78, dir: 1, walkFrame: 0,
+    time: 0, power: 100,
+    bag: false, secrets: [], hand: null,
+    trapIdx: 0, koTimer: 0,
+    msg: '', msgTimer: 0,
+    aiTarget: null, aiWait: 0, searched: new Set(),
+    attackCooldown: 0, hitTimer: 0, punchAnim: 0
+  };
+}
+let whiteSpy, blackSpy;
+const keys = {};
+let lastFrameTime = performance.now();
+
+const curRoom = spy => rooms[rKey(spy.f, spy.rx, spy.ry)];
+const sameRoom = (a, b) => a.f === b.f && a.rx === b.rx && a.ry === b.ry;
+const neighbor = (rm, dir) => rooms[rKey(rm.f, rm.x + DIRV[dir][0], rm.y + DIRV[dir][1])];
+const otherOf = spy => spy === whiteSpy ? blackSpy : whiteSpy;
+
+function startNewGame() {
+  ensureAudio();
+  buildEmbassy();
+  const cfg = CONFIGS[level];
+  whiteSpy = createSpy('WHITE', 0, 0, cfg.h - 1);
+  blackSpy = createSpy('BLACK', 0, cfg.w - 1, cfg.h - 1);
+  const nRooms = Object.keys(rooms).length;
+  whiteSpy.time = blackSpy.time = 120 + 15 * nRooms;
+  blackSpy.dir = -1;
+  if (netRole === 'host') blackSpy.isAI = false;
+  helpOpen = false;
+  document.getElementById('help').style.display = 'none';
+  currentState = STATE.PLAY;
+  document.getElementById('controls').classList.add('active');
+  document.getElementById('status-hint').textContent = `${mode} | LV ${level}`;
+  sfxGetItem();
+}
+
+function setMsg(spy, text, dur = 1.6) { spy.msg = text; spy.msgTimer = dur; }
+
+function hasWinItems(spy) {
+  if (!spy.bag) return false;
+  return mode === 'TRAINING' ? spy.secrets.length >= 1 : spy.secrets.length >= 4;
+}
+
+function endGame(win, msg) {
+  winner = win; gameOverMsg = msg;
+  currentState = STATE.GAMEOVER;
+  document.getElementById('controls').classList.remove('active');
+}
+
+function knockOut(spy) {
+  if (spy.koTimer > 0) return;
+  sfxBoom();
+  spy.koTimer = 4.0;
+  spy.power = 0;
+  spy.time = Math.max(0, spy.time - KO_PENALTY);
+  spy.aiTarget = null;
+  const rm = curRoom(spy);
+  let drop = null;
+  if (spy.hand && SECRETS.includes(spy.hand)) drop = spy.hand;
+  else if (!spy.hand && spy.secrets.length) drop = spy.secrets.pop();
+  spy.hand = null;
+  if (drop) rm.furn[Math.floor(Math.random() * rm.furn.length)].items.push(drop);
+  setMsg(spy, 'K.O.!', 2.5);
+}
+
+function toggleMap() {
+  ensureAudio();
+  if (helpOpen) return;
+  if (netRole === 'guest') { netSend({type:'map'}); return; }
+  if (currentState === STATE.PLAY) currentState = STATE.MAP;
+  else if (currentState === STATE.MAP) currentState = STATE.PLAY;
+  if (netRole === 'host') sendNetSnapshot(true);
+}
+function toggleHelp() {
+  helpOpen = !helpOpen;
+  document.getElementById('help').style.display = helpOpen ? 'block' : 'none';
+}
+
+// ---------------------------------------------------------------- Actions
+const dist = (spy, x, y) => Math.hypot(spy.px - x, spy.py - y);
+function nearFurn(rm, spy, r) {
+  let best = null, bd = r;
+  rm.furn.forEach(fn => {
+    const d = dist(spy, fn.x, fn.y + 12);
+    if (d < bd) { bd = d; best = fn; }
+  });
+  return best;
+}
+function nearDoor(rm, spy) {
+  if (spy.px < 56 && rm.doors.L && spy.py > 58 && spy.py < 100) return 'L';
+  if (spy.px > 184 && rm.doors.R && spy.py > 58 && spy.py < 100) return 'R';
+  if (spy.py < 68 && rm.doors.U && spy.px > 90 && spy.px < 150) return 'U';
+  if (spy.py > 92 && rm.doors.D && spy.px > 90 && spy.px < 150) return 'D';
+  return null;
+}
+function clearDoorTrap(rm, dir) {
+  rm.doorTraps[dir] = null;
+  const nb = neighbor(rm, dir);
+  if (nb) nb.doorTraps[OPP[dir]] = null;
+}
+function setDoorTrap(rm, dir, tr) {
+  rm.doorTraps[dir] = tr;
+  neighbor(rm, dir).doorTraps[OPP[dir]] = tr;
+}
+
+function attemptExit(spy) {
+  if (hasWinItems(spy)) {
+    sfxWin();
+    endGame(spy.name, `${spy.name} ESCAPED!`);
+    return true;
+  }
+  spy.py = Math.max(spy.py, 57);
+  if (spy.msgTimer <= 0) { setMsg(spy, 'NEED ITEMS!', 1.5); sfxHit(); }
+  return false;
+}
+
+function fling(spy) {
+  sfxHit();
+  const dir = ['L', 'R', 'U', 'D'][Math.floor(Math.random() * 4)];
+  let n = 0;
+  while (n < 12) {
+    const rm = curRoom(spy);
+    if (!rm.doors[dir]) break;
+    const nb = neighbor(rm, dir);
+    spy.f = nb.f; spy.rx = nb.x; spy.ry = nb.y; n++;
+  }
+  if (dir === 'L') { spy.px = 30; spy.py = 80; }
+  if (dir === 'R') { spy.px = 210; spy.py = 80; }
+  if (dir === 'U') { spy.px = 120; spy.py = 60; }
+  if (dir === 'D') { spy.px = 120; spy.py = 100; }
+  knockOut(spy);
+  setMsg(spy, 'BOING! K.O.!', 2.5);
+}
+
+function searchOrUse(spy) {
+  if (spy.koTimer > 0) return;
+  const rm = curRoom(spy);
+
+  if (rm.ladder && dist(spy, 128, 64) < 34) {
+    spy.f = rm.ladder.toF; spy.rx = rm.ladder.toX; spy.ry = rm.ladder.toY;
+    spy.px = 120; spy.py = 76;
+    sfxDoor();
+    setMsg(spy, spy.f === 1 ? '2F' : '1F', 1.0);
+    spy.aiTarget = null;
+    return;
+  }
+  if (rm.isExit && spy.py < 70 && spy.px > 86 && spy.px < 154) { attemptExit(spy); return; }
+
+  const fn = nearFurn(rm, spy, 32);
+  if (!fn) { setMsg(spy, 'NOTHING', 0.7); return; }
+
+  if (fn.trap) {
+    const def = trapDef(fn.trap.id);
+    fn.trap = null;
+    if (def.counter && spy.hand === def.counter) {
+      spy.hand = null; sfxSearch(); setMsg(spy, 'DISARMED!', 1.4);
+    } else if (def.id === 'SPRING') fling(spy);
+    else knockOut(spy);
+    return;
+  }
+
+  sfxSearch();
+  if (fn.items.length) {
+    for (let i = 0; i < fn.items.length; i++) {
+      const it = fn.items[i];
+      if (it === 'BAG') {
+        if (spy.bag) continue;
+        fn.items.splice(i, 1);
+        spy.bag = true;
+        if (spy.hand && SECRETS.includes(spy.hand)) { spy.secrets.push(spy.hand); spy.hand = null; }
+        sfxGetItem(); setMsg(spy, 'GOT BAG!', 1.6);
+        return;
+      }
+      if (spy.bag) {
+        fn.items.splice(i, 1);
+        if (!spy.secrets.includes(it)) spy.secrets.push(it);
+      } else if (!spy.hand || TOOLS.includes(spy.hand)) {
+        fn.items.splice(i, 1);
+        spy.hand = it;
+      } else continue;
+      sfxGetItem(); setMsg(spy, `GOT ${it}!`, 1.6);
+      return;
+    }
+    setMsg(spy, 'HANDS FULL', 1.2);
+    return;
+  }
+  if (fn.tool) {
+    if (spy.hand && SECRETS.includes(spy.hand)) { setMsg(spy, 'HANDS FULL', 1.2); return; }
+    spy.hand = fn.tool;
+    sfxGetItem(); setMsg(spy, `TOOL: ${fn.tool}`, 1.4);
+    return;
+  }
+  setMsg(spy, 'EMPTY', 0.9);
+}
+
+function hideItem(spy) {
+  if (spy.koTimer > 0) return;
+  if (!spy.hand) { setMsg(spy, 'NO ITEM IN HAND', 1.0); return; }
+  if (TOOLS.includes(spy.hand)) { setMsg(spy, 'DROPPED ' + spy.hand, 1.0); spy.hand = null; return; }
+  const fn = nearFurn(curRoom(spy), spy, 34);
+  if (!fn) { setMsg(spy, 'NEAR FURN', 1.0); return; }
+  fn.items.push(spy.hand);
+  spy.hand = null;
+  sfxSearch(); setMsg(spy, 'HIDDEN', 1.0);
+}
+
+function placeTrap(spy) {
+  if (spy.koTimer > 0) return;
+  const rm = curRoom(spy);
+  const tr = TRAPS[spy.trapIdx];
+  if (tr.target === 'furn') {
+    const fn = nearFurn(rm, spy, 34);
+    if (!fn) { setMsg(spy, 'NEAR FURN', 1.0); return; }
+    if (fn.trap) { setMsg(spy, 'ALREADY SET', 1.0); return; }
+    fn.trap = { id: tr.id, owner: spy.name };
+    sfxTrapSet(); setMsg(spy, `SET ${tr.name}`, 1.2);
+  } else if (tr.target === 'door') {
+    const dir = nearDoor(rm, spy);
+    if (!dir) { setMsg(spy, 'NEAR DOOR', 1.0); return; }
+    if (rm.doorTraps[dir]) { setMsg(spy, 'ALREADY SET', 1.0); return; }
+    setDoorTrap(rm, dir, { id: tr.id, owner: spy.name });
+    sfxTrapSet(); setMsg(spy, `DOOR ${tr.name}`, 1.2);
+  } else {
+    if (rm.bomb) { setMsg(spy, 'ALREADY SET', 1.0); return; }
+    rm.bomb = { owner: spy.name, t: 0 };
+    sfxTrapSet(); setMsg(spy, 'TIME BOMB SET', 1.2);
+  }
+}
+
+function cycleTrap(spy) {
+  spy.trapIdx = (spy.trapIdx + 1) % TRAPS.length;
+  setMsg(spy, `TRAP: ${TRAPS[spy.trapIdx].name}`, 1.0);
+  playBeep(360, 0.05, 'square', 0.05);
+}
+
+function punch(spy) {
+  if (spy.koTimer > 0 || spy.attackCooldown > 0) return;
+  const foe = otherOf(spy);
+  spy.attackCooldown = spy.isAI ? Math.max(0.38, 0.95 - level * 0.07) : 0.3;
+  spy.punchAnim = 0.15;
+  if (foe.koTimer <= 0 && sameRoom(spy, foe) && Math.abs(spy.px - foe.px) < 26 && Math.abs(spy.py - foe.py) < 16) {
+    spy.dir = foe.px >= spy.px ? 1 : -1;
+    const dmg = spy.isAI ? 7 + level : PUNCH_DMG;
+    foe.power -= dmg;
+    foe.hitTimer = 0.2;
+    foe.px = Math.min(214, Math.max(26, foe.px + spy.dir * 6));
+    sfxPunch();
+    if (foe.power <= 0) knockOut(foe);
+  } else {
+    playBeep(260, 0.03, 'triangle', 0.04);
+  }
+}
+
+function doAction(spy, act) {
+  if (currentState !== STATE.PLAY) return;
+  if (act === 'search') searchOrUse(spy);
+  else if (act === 'trap') placeTrap(spy);
+  else if (act === 'cycle') cycleTrap(spy);
+  else if (act === 'punch') punch(spy);
+  else if (act === 'hide') hideItem(spy);
+}
+function triggerPlayerAction(act) {
+  ensureAudio();
+  if (netRole === 'guest') netSend({type:'action', action:act});
+  else doAction(whiteSpy, act);
+}
+
+function tryMoveRoom(spy, dir) {
+  const rm = curRoom(spy);
+  if (!rm.doors[dir]) return false;
+  const nb = neighbor(rm, dir);
+  const tr = rm.doorTraps[dir];
+  if (tr) {
+    clearDoorTrap(rm, dir);
+    const def = trapDef(tr.id);
+    if (def.counter && spy.hand === def.counter) {
+      spy.hand = null; setMsg(spy, 'DISARMED!', 1.2); sfxSearch();
+    } else {
+      if (dir === 'L') spy.px = 36; if (dir === 'R') spy.px = 204;
+      if (dir === 'U') spy.py = 64; if (dir === 'D') spy.py = 96;
+      knockOut(spy);
+      return false;
+    }
+  }
+  sfxDoor();
+  spy.f = nb.f; spy.rx = nb.x; spy.ry = nb.y;
+  if (dir === 'L') { spy.px = 200; spy.py = 78; }
+  if (dir === 'R') { spy.px = 40; spy.py = 78; }
+  if (dir === 'U') { spy.px = 120; spy.py = 96; }
+  if (dir === 'D') { spy.px = 120; spy.py = 62; }
+  spy.aiTarget = null;
+  return true;
+}
+
+// ---------------------------------------------------------------- AI
+const aiWants = (spy, fn) => !fn.tool && !(fn.trap && fn.trap.owner === spy.name) && !spy.searched.has(fn.id);
+
+function bfsFirstStep(spy, goal, avoid) {
+  const startKey = rKey(spy.f, spy.rx, spy.ry);
+  const seen = new Set([startKey]);
+  const q = [{ key: startKey, first: null }];
+  while (q.length) {
+    const { key, first } = q.shift();
+    const rm = rooms[key];
+    if (first && goal(rm)) return first;
+    const edges = [];
+    ['L', 'R', 'U', 'D'].forEach(d => {
+      if (!rm.doors[d]) return;
+      const nb = neighbor(rm, d);
+      if (avoid && ((rm.doorTraps[d] && rm.doorTraps[d].owner === spy.name) || (nb.bomb && nb.bomb.owner === spy.name))) return;
+      edges.push({ nb, step: { type: 'door', dir: d, x: DOORPOS[d].x, y: DOORPOS[d].y } });
+    });
+    if (rm.ladder) edges.push({ nb: rooms[rKey(rm.ladder.toF, rm.ladder.toX, rm.ladder.toY)], step: { type: 'ladder', x: 128, y: 64 } });
+    edges.forEach(e => {
+      const k = rKey(e.nb.f, e.nb.x, e.nb.y);
+      if (seen.has(k)) return;
+      seen.add(k);
+      q.push({ key: k, first: first || e.step });
+    });
+  }
+  return null;
+}
+
+function aiPlan(spy) {
+  const wantExit = hasWinItems(spy);
+  const goal = rm => wantExit ? rm.isExit : rm.furn.some(fn => aiWants(spy, fn));
+  const cur = curRoom(spy);
+  if (goal(cur)) {
+    if (wantExit) return { type: 'exit', x: 120, y: 57 };
+    let best = null, bd = 1e9;
+    cur.furn.forEach(fn => {
+      if (!aiWants(spy, fn)) return;
+      const d = Math.hypot(spy.px - fn.x, spy.py - fn.y - 12);
+      if (d < bd) { bd = d; best = fn; }
+    });
+    return { type: 'furn', x: best.x, y: best.y + 12, fn: best };
+  }
+  return bfsFirstStep(spy, goal, true) || bfsFirstStep(spy, goal, false);
+}
+
+function aiAfterSearch(spy, fn) {
+  if (spy.koTimer > 0) return;
+  const rm = curRoom(spy);
+  if (!fn.trap && Math.random() < 0.07 + level * 0.045) {
+    fn.trap = { id: Math.random() < 0.6 ? 'DYNAMITE' : 'SPRING', owner: spy.name };
+  }
+  if (!rm.bomb && !rm.furn.some(f => aiWants(spy, f)) && Math.random() < 0.03 + level * 0.015) {
+    rm.bomb = { owner: spy.name, t: 0 };
+  }
+}
+
+function updateAI(spy, dt) {
+  if (spy.koTimer > 0 || mode === 'TRAINING') return;
+  const foe = whiteSpy;
+  if (foe.koTimer <= 0 && sameRoom(spy, foe)) {
+    const dx = foe.px - spy.px, dy = foe.py - spy.py;
+    const speed = 28 + level * 3;
+    if (Math.abs(dx) > 14) spy.px += Math.sign(dx) * speed * dt;
+    if (Math.abs(dy) > 6) spy.py += Math.sign(dy) * speed * dt;
+    spy.px = Math.min(214, Math.max(26, spy.px));
+    spy.py = Math.min(104, Math.max(56, spy.py));
+    spy.dir = dx >= 0 ? 1 : -1;
+    spy.walkFrame += dt * 8;
+    if (Math.hypot(dx, dy) < 24) punch(spy);
+    spy.aiTarget = null;
+    return;
+  }
+  if (spy.aiWait > 0) { spy.aiWait -= dt; return; }
+  if (!spy.aiTarget) {
+    spy.aiTarget = aiPlan(spy);
+    if (!spy.aiTarget) { spy.searched.clear(); spy.aiWait = 0.5; return; }
+  }
+  const t = spy.aiTarget;
+  const dx = t.x - spy.px, dy = t.y - spy.py;
+  const d = Math.hypot(dx, dy);
+  if (d < 8) {
+    spy.aiTarget = null;
+    if (t.type === 'door') {
+      const ok = tryMoveRoom(spy, t.dir);
+      if (ok && Math.random() < 0.05 + level * 0.03) {
+        const rm = curRoom(spy), back = OPP[t.dir];
+        if (rm.doors[back] && !rm.doorTraps[back]) setDoorTrap(rm, back, { id: 'BUCKET', owner: spy.name });
+      }
+    } else if (t.type === 'ladder') searchOrUse(spy);
+    else if (t.type === 'exit') attemptExit(spy);
+    else {
+      searchOrUse(spy);
+      spy.searched.add(t.fn.id);
+      aiAfterSearch(spy, t.fn);
+      spy.aiWait = Math.max(0.2, 0.7 - level * 0.05);
+    }
+  } else {
+    const speed = 32 + level * 4;
+    spy.px += (dx / d) * speed * dt;
+    spy.py += (dy / d) * speed * dt;
+    spy.dir = dx >= 0 ? 1 : -1;
+    spy.walkFrame += dt * 7;
+  }
+}
+
+// ---------------------------------------------------------------- Input
+const MOVE_SOLO = { l: ['ArrowLeft', 'KeyA', 'T_L'], r: ['ArrowRight', 'KeyD', 'T_R'], u: ['ArrowUp', 'KeyW', 'T_U'], d: ['ArrowDown', 'KeyS', 'T_D'] };
+const MOVE_P1 = { l: ['KeyA', 'T_L'], r: ['KeyD', 'T_R'], u: ['KeyW', 'T_U'], d: ['KeyS', 'T_D'] };
+const MOVE_P2 = { l: ['ArrowLeft'], r: ['ArrowRight'], u: ['ArrowUp'], d: ['ArrowDown'] };
+const ACT_SOLO = { Space: 'search', KeyZ: 'trap', KeyX: 'cycle', KeyC: 'punch', KeyV: 'hide' };
+const ACT_P1 = { Space: 'search', KeyF: 'search', KeyG: 'trap', KeyT: 'cycle', KeyH: 'punch', KeyY: 'hide' };
+const ACT_P2 = { KeyK: 'search', KeyL: 'trap', KeyO: 'cycle', Semicolon: 'punch', KeyP: 'hide' };
+const readDir = set => {
+  const on = arr => arr.some(k => keys[k]);
+  return [(on(set.r) ? 1 : 0) - (on(set.l) ? 1 : 0), (on(set.d) ? 1 : 0) - (on(set.u) ? 1 : 0)];
+};
+
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  keys[e.code] = true;
+
+  if (e.code === 'Escape' && helpOpen) { toggleHelp(); return; }
+  if (helpOpen) return;
+
+  if (currentState === STATE.TITLE) {
+    if (e.code === 'Enter' || e.code === 'Space') { currentState = STATE.SELECT; sfxSearch(); }
+    return;
+  }
+  if (currentState === STATE.SELECT) {
+    const modes = ['TRAINING', 'VS COM', 'VS PLAYER'];
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') { selectCursor = (selectCursor + 2) % 3; mode = modes[selectCursor]; playBeep(440, 0.05); }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') { selectCursor = (selectCursor + 1) % 3; mode = modes[selectCursor]; playBeep(440, 0.05); }
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { level = Math.max(1, level - 1); playBeep(360, 0.05); }
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') { level = Math.min(8, level + 1); playBeep(520, 0.05); }
+    if (e.code === 'Enter' || e.code === 'Space') startNewGame();
+    return;
+  }
+  if (currentState === STATE.GAMEOVER) {
+    if (e.code === 'Enter' || e.code === 'Space') { currentState = STATE.SELECT; sfxSearch(); }
+    return;
+  }
+  if (e.code === 'KeyM') { toggleMap(); return; }
+  if (currentState === STATE.PLAY) {
+    if (netRole === 'guest') {
+      const a2 = ACT_P2[e.code];
+      if (a2 && (!e.repeat || a2 === 'punch')) netSend({type:'action', action:a2});
+      sendGuestKeys();
+    } else if (netRole === 'host') {
+      const a1 = ACT_P1[e.code];
+      if (a1 && (!e.repeat || a1 === 'punch')) doAction(whiteSpy, a1);
+    } else {
+      const solo = mode !== 'VS PLAYER';
+      const a1 = (solo ? ACT_SOLO : ACT_P1)[e.code];
+      if (a1 && (!e.repeat || a1 === 'punch')) doAction(whiteSpy, a1);
+      if (!solo) {
+        const a2 = ACT_P2[e.code];
+        if (a2 && (!e.repeat || a2 === 'punch')) doAction(blackSpy, a2);
+      }
+    }
+  }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+document.querySelectorAll('.dpad-btn').forEach(btn => {
+  const code = btn.getAttribute('data-key');
+  const netCode = code === 'T_L' ? 'ArrowLeft' : code === 'T_R' ? 'ArrowRight' : code === 'T_U' ? 'ArrowUp' : code === 'T_D' ? 'ArrowDown' : code;
+  const start = e => { e.preventDefault(); ensureAudio(); keys[netRole === 'guest' ? netCode : code] = true; if (netRole === 'guest') sendGuestKeys(); btn.classList.add('on'); };
+  const end = e => { e.preventDefault(); keys[netRole === 'guest' ? netCode : code] = false; if (netRole === 'guest') sendGuestKeys(); btn.classList.remove('on'); };
+  btn.addEventListener('touchstart', start, { passive: false });
+  btn.addEventListener('touchend', end, { passive: false });
+  btn.addEventListener('touchcancel', end, { passive: false });
+  btn.addEventListener('mousedown', start);
+  btn.addEventListener('mouseup', end);
+  btn.addEventListener('mouseleave', end);
+});
+
+function canvasPoint(e) {
+  const r = canvas.getBoundingClientRect();
+  const s = Math.min(r.width / W, r.height / H);
+  return [(e.clientX - r.left - (r.width - W * s) / 2) / s, (e.clientY - r.top - (r.height - H * s) / 2) / s];
+}
+const MODES = ['TRAINING', 'VS COM', 'VS PLAYER'];
+canvas.addEventListener('click', e => {
+  ensureAudio();
+  if (helpOpen) return;
+  const [cx, cy] = canvasPoint(e);
+  if (currentState === STATE.TITLE) { currentState = STATE.SELECT; sfxSearch(); }
+  else if (currentState === STATE.SELECT) {
+    MODES.forEach((m, i) => {
+      const y = 148 + i * 28;
+      if (cy > y - 16 && cy < y + 10 && cx < 186) { selectCursor = i; mode = m; playBeep(440, 0.05); }
+    });
+    if (cy > 160 && cy < 188 && cx >= 186 && cx < 290) { level = Math.max(1, Math.min(8, Math.floor((cx - 190) / 12) + 1)); playBeep(520, 0.05); }
+    if (cx >= 196 && cx <= 296 && cy >= 192 && cy <= 216) startNewGame();
+  }
+  else if (currentState === STATE.GAMEOVER) { currentState = STATE.SELECT; sfxSearch(); }
+  else if (currentState === STATE.MAP) toggleMap();
+});
+
+// ---------------------------------------------------------------- Update
+function moveSpy(spy, dx, dy, dt) {
+  if (dx || dy) {
+    if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
+    spy.px += dx * 76 * dt;
+    spy.py += dy * 76 * dt;
+    if (dx) spy.dir = dx > 0 ? 1 : -1;
+    spy.walkFrame += dt * 10;
+    if (Math.random() < 0.08 && spy === whiteSpy) sfxStep();
+  }
+  let rm = curRoom(spy);
+  if (spy.px < 26) {
+    if (rm.doors.L && spy.py > 60 && spy.py < 96) tryMoveRoom(spy, 'L'); else spy.px = 26;
+  } else if (spy.px > 214) {
+    if (rm.doors.R && spy.py > 60 && spy.py < 96) tryMoveRoom(spy, 'R'); else spy.px = 214;
+  }
+  rm = curRoom(spy);
+  if (spy.py < 56) {
+    if (rm.doors.U && spy.px > 96 && spy.px < 144) tryMoveRoom(spy, 'U');
+    else if (rm.isExit && spy.px > 96 && spy.px < 144) attemptExit(spy);
+    else spy.py = 56;
+  } else if (spy.py > 104) {
+    if (rm.doors.D && spy.px > 98 && spy.px < 142) tryMoveRoom(spy, 'D'); else spy.py = 104;
+  }
+}
+
+function update(dt) {
+  globalTime += dt;
+  if (helpOpen || currentState !== STATE.PLAY) return;
+  if (netRole === 'guest') { sendGuestKeys(); return; }
+
+  [whiteSpy, blackSpy].forEach(spy => {
+    if (spy.time > 0) spy.time -= dt;
+    if (spy.msgTimer > 0) spy.msgTimer -= dt;
+    if (spy.attackCooldown > 0) spy.attackCooldown -= dt;
+    if (spy.hitTimer > 0) spy.hitTimer -= dt;
+    if (spy.punchAnim > 0) spy.punchAnim -= dt;
+    if (spy.koTimer > 0) {
+      spy.koTimer -= dt;
+      if (spy.koTimer <= 0) { spy.power = 100; setMsg(spy, 'REVIVED!', 1.0); }
+    }
+  });
+  blackSpy.isAI = netRole === 'host' ? false : (mode !== 'VS PLAYER');
+
+  if (whiteSpy.time <= 0) { endGame('BLACK', 'TIME UP! BLACK WINS'); sendNetSnapshot(true); return; }
+  if (blackSpy.time <= 0) { endGame('WHITE', 'TIME UP! WHITE WINS'); sendNetSnapshot(true); return; }
+
+  // time bombs: count only while someone is inside the room
+  Object.values(rooms).forEach(rm => {
+    if (!rm.bomb) return;
+    const inside = [whiteSpy, blackSpy].filter(s => s.koTimer <= 0 && s.f === rm.f && s.rx === rm.x && s.ry === rm.y);
+    if (!inside.length) return;
+    const before = Math.floor(rm.bomb.t);
+    rm.bomb.t += dt;
+    if (Math.floor(rm.bomb.t) !== before) sfxTick();
+    if (rm.bomb.t >= BOMB_SECONDS) {
+      rm.bomb = null;
+      inside.forEach(s => knockOut(s));
+    }
+  });
+
+  if (whiteSpy.koTimer <= 0) {
+    const [dx, dy] = readDir(mode === 'VS PLAYER' ? MOVE_P1 : MOVE_SOLO);
+    moveSpy(whiteSpy, dx, dy, dt);
+  }
+  if (netRole === 'host') {
+    if (blackSpy.koTimer <= 0) {
+      const [dx, dy] = readDir({
+        l:['ArrowLeft'], r:['ArrowRight'], u:['ArrowUp'], d:['ArrowDown']
+      });
+      const remote = {
+        l: netRemoteKeys.ArrowLeft ? 1 : 0,
+        r: netRemoteKeys.ArrowRight ? 1 : 0,
+        u: netRemoteKeys.ArrowUp ? 1 : 0,
+        d: netRemoteKeys.ArrowDown ? 1 : 0
+      };
+      moveSpy(blackSpy, remote.r - remote.l, remote.d - remote.u, dt);
+    }
+    sendNetSnapshot();
+  } else if (mode === 'VS PLAYER') {
+    if (blackSpy.koTimer <= 0) {
+      const [dx, dy] = readDir(MOVE_P2);
+      moveSpy(blackSpy, dx, dy, dt);
+    }
+  } else updateAI(blackSpy, dt);
+}
+
+// ---------------------------------------------------------------- Rendering
+function drawTitle() {
+  ctx.fillStyle = '#fcf4c8';
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#e02820';
+  ctx.font = 'bold 10px monospace';
+  ctx.fillText('® MAD', 82, 34);
+  ctx.fillStyle = '#f0a830';
+  ctx.fillText("MAGAZINE'S", 190, 30);
+  ctx.fillText('OFFICIAL', 206, 40);
+
+  ctx.font = '900 58px sans-serif';
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = '#000';
+  ctx.strokeText('SPY', 76, 108);
+  ctx.fillStyle = '#fff';
+  ctx.fillText('SPY', 76, 108);
+  ctx.strokeText('SPY', 242, 108);
+  ctx.fillStyle = '#000';
+  ctx.fillText('SPY', 242, 108);
+
+  ctx.fillStyle = '#38d65f';
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 3;
+  ctx.font = 'bold 20px monospace';
+  ctx.strokeText('VS', 158, 92);
+  ctx.fillText('VS', 158, 92);
+
+  drawSpySprite(126, 152, 'BLACK', -1, globalTime * 4, true, globalTime % 1.2 < 0.15);
+  drawSpySprite(192, 152, 'WHITE', 1, globalTime * 4, true, globalTime % 1.2 > 0.6 && globalTime % 1.2 < 0.75);
+
+  ctx.fillStyle = '#1888f0';
+  ctx.font = 'bold 13px monospace';
+  ctx.fillText('KEMCO', 62, 152);
+  ctx.fillText('© 1986', 262, 152);
+  ctx.fillStyle = '#e02820';
+  ctx.font = 'bold 12px monospace';
+  ctx.fillText('FIRST STAR', 160, 184);
+  ctx.fillText('SOFTWARE INC.', 160, 196);
+
+  if (Math.floor(globalTime * 2) % 2 === 0) {
+    ctx.fillStyle = '#000';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('PRESS START / TAP SCREEN', 160, 224);
+  }
+}
+
+function drawRetroFrame(x, y, w, h) {
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + 8, y); ctx.lineTo(x + w - 8, y); ctx.lineTo(x + w, y + 8);
+  ctx.lineTo(x + w, y + h - 8); ctx.lineTo(x + w - 8, y + h); ctx.lineTo(x + 8, y + h);
+  ctx.lineTo(x, y + h - 8); ctx.lineTo(x, y + 8);
+  ctx.closePath();
+  ctx.stroke();
+}
+
+function drawSelect() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  drawRetroFrame(8, 8, W - 16, 98);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 11px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('TRAINING', 28, 34);
+  ctx.fillText('BAG, ANY ONE', 148, 34);
+  ctx.fillText('THE OTHERS', 28, 66);
+  ctx.fillText('BAG, PAPERS, KEY', 148, 66);
+  ctx.fillText('PASSPORT, MONEY', 148, 84);
+
+  drawRetroFrame(8, 114, W - 16, 116);
+  MODES.forEach((op, idx) => {
+    const y = 148 + idx * 28;
+    ctx.fillStyle = selectCursor === idx ? '#ffd447' : '#fff';
+    if (selectCursor === idx) ctx.fillText('▶', 36, y);
+    ctx.fillText(op, 58, y);
+  });
+
+  ctx.fillStyle = '#fff';
+  ctx.fillText('LEVEL ' + level, 190, 156);
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = i < level ? '#e03028' : '#333';
+    ctx.fillRect(190 + i * 12, 164, 10, 12);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(190 + i * 12, 164, 10, 12);
+  }
+  // START button
+  ctx.fillStyle = '#e03028';
+  ctx.fillRect(196, 192, 100, 24);
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(196, 192, 100, 24);
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 12px monospace';
+  ctx.fillText('START', 246, 208);
+  ctx.fillStyle = '#ffd447';
+  ctx.font = 'bold 8px monospace';
+  ctx.fillText('? = HOW TO PLAY', 246, 225);
+}
+
+function drawMap() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(`LEVEL ${level} MAP  (TAP / M: BACK)`, 160, 16);
+
+  const s = 20, gap = 3, step = s + gap;
+  const layout = [];
+  const d1 = floorDims[0], d2 = floorDims[1];
+  const totalH = d1.h * step + (d2 ? d2.h * step + 14 : 0);
+  const oy1 = Math.max(26, 26 + (212 - totalH) / 2);
+  layout.push({ f: 0, ox: (W - d1.w * step) / 2, oy: oy1, d: d1 });
+  if (d2) layout.push({ f: 1, ox: (W - d2.w * step) / 2, oy: oy1 + d1.h * step + 14, d: d2 });
+
+  layout.forEach(({ f, ox, oy, d }) => {
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(f === 0 ? '1F' : '2F', Math.max(6, ox - 30), oy + 12);
+    for (let y = 0; y < d.h; y++) {
+      for (let x = 0; x < d.w; x++) {
+        const px = ox + x * step, py = oy + y * step;
+        const rm = rooms[rKey(f, x, y)];
+        ctx.fillStyle = '#00a800';
+        ctx.fillRect(px, py, s, s);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px, py, s, s);
+        ctx.font = 'bold 8px monospace';
+        ctx.fillStyle = '#ffd447';
+        if (rm.isExit) ctx.fillText('E', px + 13, py + 17);
+        if (rm.ladder) ctx.fillText(rm.ladder.toF === 1 ? '▲' : '▼', px + 12, py + 17);
+        if (whiteSpy.f === f && whiteSpy.rx === x && whiteSpy.ry === y) { ctx.fillStyle = '#fff'; ctx.fillRect(px + 3, py + 4, 6, 10); }
+        if (blackSpy.f === f && blackSpy.rx === x && blackSpy.ry === y) { ctx.fillStyle = '#000'; ctx.fillRect(px + 11, py + 4, 6, 10); ctx.strokeStyle = '#fff'; ctx.strokeRect(px + 11.5, py + 4.5, 5, 9); }
+      }
+    }
+  });
+}
+
+function formatTime(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function drawFurn(fn, fx, fy) {
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 1.5;
+  if (fn.type === 'rack') {
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(fx + 10, fy); ctx.lineTo(fx + 10, fy + 40);
+    ctx.moveTo(fx + 2, fy + 8); ctx.lineTo(fx + 18, fy + 8);
+    ctx.moveTo(fx + 2, fy + 40); ctx.lineTo(fx + 18, fy + 40);
+    ctx.stroke();
+    ctx.fillStyle = '#3a78d0';
+    ctx.fillRect(fx + 12, fy + 10, 5, 8);
+  } else if (fn.type === 'fire') {
+    ctx.fillStyle = '#e03028';
+    ctx.fillRect(fx, fy + 10, 22, 28);
+    ctx.strokeRect(fx, fy + 10, 22, 28);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(fx + 5, fy + 16, 12, 16);
+    ctx.strokeRect(fx + 5, fy + 16, 12, 16);
+  } else if (fn.type === 'toolbox') {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(fx, fy + 18, 22, 20);
+    ctx.strokeRect(fx, fy + 18, 22, 20);
+    ctx.strokeRect(fx + 6, fy + 13, 10, 5);
+    ctx.beginPath(); ctx.moveTo(fx, fy + 27); ctx.lineTo(fx + 22, fy + 27); ctx.stroke();
+  } else if (fn.type === 'desk') {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(fx - 3, fy + 14, 28, 6);
+    ctx.strokeRect(fx - 3, fy + 14, 28, 6);
+    ctx.fillRect(fx + 1, fy + 20, 20, 18);
+    ctx.strokeRect(fx + 1, fy + 20, 20, 18);
+    ctx.beginPath(); ctx.moveTo(fx + 1, fy + 29); ctx.lineTo(fx + 21, fy + 29); ctx.stroke();
+  } else if (fn.type === 'shelf') {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(fx + 1, fy + 2, 20, 36);
+    ctx.strokeRect(fx + 1, fy + 2, 20, 36);
+    ctx.beginPath();
+    for (let i = 11; i < 36; i += 9) { ctx.moveTo(fx + 1, fy + i); ctx.lineTo(fx + 21, fy + i); }
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(fx, fy + 10, 22, 28);
+    ctx.strokeRect(fx, fy + 10, 22, 28);
+    ctx.beginPath();
+    ctx.moveTo(fx, fy + 19); ctx.lineTo(fx + 22, fy + 19);
+    ctx.moveTo(fx, fy + 28); ctx.lineTo(fx + 22, fy + 28);
+    ctx.stroke();
+  }
+}
+
+function drawSplitView(spy, otherSpy, yOff) {
+  const rm = curRoom(spy);
+  const isKO = spy.koTimer > 0;
+  const pal = isKO ? GREY_PAL : rm.pal;
+  const showMarks = spy.name === 'WHITE' || mode === 'VS PLAYER';
+
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, yOff, W, 120);
+  drawRetroFrame(3, yOff + 2, W - 6, 116);
+
+  const rx = 8, ry = yOff + 7, rw = 234, rh = 104;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(rx, ry, rw, rh);
+  ctx.clip();
+
+  ctx.fillStyle = pal.wall;
+  ctx.fillRect(rx, ry, rw, rh);
+
+  const bx = rx + 46, by = ry + 10, bw = rw - 92, bh = 48;
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(bx, by, bw, bh);
+  ctx.beginPath();
+  ctx.moveTo(rx, ry + 34); ctx.lineTo(bx, by);
+  ctx.moveTo(rx + rw, ry + 34); ctx.lineTo(bx + bw, by);
+  ctx.moveTo(rx, ry + rh); ctx.lineTo(bx, by + bh);
+  ctx.moveTo(rx + rw, ry + rh); ctx.lineTo(bx + bw, by + bh);
+  ctx.stroke();
+
+  ctx.fillStyle = pal.floor;
+  ctx.beginPath();
+  ctx.moveTo(bx, by + bh); ctx.lineTo(bx + bw, by + bh); ctx.lineTo(rx + rw, ry + rh); ctx.lineTo(rx, ry + rh);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = pal.stripe;
+  ctx.lineWidth = 1;
+  for (let i = rx + 4; i < rx + rw; i += 6) {
+    ctx.beginPath(); ctx.moveTo(i, by + bh); ctx.lineTo(i, ry + rh); ctx.stroke();
+  }
+  ctx.strokeStyle = '#000';
+  ctx.beginPath();
+  ctx.moveTo(bx, by + bh); ctx.lineTo(bx + bw, by + bh); ctx.lineTo(rx + rw, ry + rh); ctx.lineTo(rx, ry + rh);
+  ctx.closePath();
+  ctx.stroke();
+
+  // Doors (the exit room has a yellow EXIT door on the back wall)
+  if (rm.doors.U || rm.isExit) {
+    ctx.fillStyle = rm.isExit ? '#ffd447' : pal.door;
+    ctx.fillRect(bx + 54, by + 6, 34, 42);
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bx + 54, by + 6, 34, 42);
+    if (rm.isExit) {
+      ctx.fillStyle = '#000';
+      ctx.font = 'bold 8px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('EXIT', bx + 71, by + 20);
+      // little airplane
+      ctx.beginPath();
+      ctx.moveTo(bx + 62, by + 32); ctx.lineTo(bx + 80, by + 32); ctx.lineTo(bx + 71, by + 24);
+      ctx.closePath(); ctx.fill();
+      ctx.fillRect(bx + 69, by + 32, 4, 8);
+    }
+  }
+  [['L', 1], ['R', -1]].forEach(([d, sgn]) => {
+    if (!rm.doors[d]) return;
+    const edge = d === 'L' ? rx : rx + rw;
+    ctx.fillStyle = pal.door;
+    ctx.beginPath();
+    ctx.moveTo(edge + sgn * 18, ry + 36);
+    ctx.lineTo(edge + sgn * 36, ry + 26);
+    ctx.lineTo(edge + sgn * 36, ry + 78);
+    ctx.lineTo(edge + sgn * 18, ry + 88);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  });
+  if (rm.doors.D) {
+    ctx.fillStyle = pal.door;
+    ctx.fillRect(rx + 100, ry + rh - 6, 34, 6);
+  }
+
+  if (rm.ladder) {
+    const lx = rx + 120, ly = ry + 12;
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly); ctx.lineTo(lx, ly + 46);
+    ctx.moveTo(lx + 18, ly); ctx.lineTo(lx + 18, ly + 46);
+    for (let i = 6; i < 46; i += 8) { ctx.moveTo(lx, ly + i); ctx.lineTo(lx + 18, ly + i); }
+    ctx.stroke();
+  }
+
+  rm.furn.forEach(fn => {
+    const fx = rx + fn.x - 10, fy = ry + fn.y - 16;
+    drawFurn(fn, fx, fy);
+    if (showMarks && fn.trap && fn.trap.owner === spy.name) {
+      ctx.fillStyle = '#e02820';
+      ctx.fillRect(fx + 9, fy + 3, 5, 5);
+    }
+  });
+
+  if (showMarks) {
+    ctx.fillStyle = '#e02820';
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'center';
+    const mk = { L: [rx + 27, ry + 62], R: [rx + rw - 27, ry + 62], U: [bx + 71, by + 52], D: [rx + 117, ry + rh - 9] };
+    for (const d of ['L', 'R', 'U', 'D']) {
+      const t = rm.doorTraps[d];
+      if (t && t.owner === spy.name) ctx.fillText('!', mk[d][0], mk[d][1]);
+    }
+  }
+
+  // Spies (back-to-front)
+  const drawList = [spy];
+  if (otherSpy.koTimer <= 0 || true) { if (sameRoom(spy, otherSpy)) drawList.push(otherSpy); }
+  drawList.sort((a, b) => a.py - b.py).forEach(s => {
+    if (s.koTimer > 0) drawKoSprite(rx + s.px, ry + s.py, s.color);
+    else drawSpySprite(rx + s.px, ry + s.py, s.color, s.dir, s.walkFrame, false, s.punchAnim > 0, s.hitTimer > 0);
+  });
+
+  ctx.fillStyle = '#000';
+  ctx.fillRect(rx + 6, ry + 2, 42, 10);
+  ctx.fillStyle = spy.color === 'WHITE' ? '#f06e58' : '#fff';
+  ctx.font = 'bold 9px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(spy.name, rx + 8, ry + 10);
+
+  // Fight / bomb indicators
+  if (!isKO && otherSpy.koTimer <= 0 && sameRoom(spy, otherSpy) && Math.floor(globalTime * 4) % 2 === 0) {
+    ctx.fillStyle = '#e02820';
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText('FIGHT!', rx + rw - 6, ry + 10);
+  }
+  if (rm.bomb) {
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 9px monospace';
+    if (rm.bomb.t > 0) {
+      ctx.fillStyle = Math.floor(globalTime * 6) % 2 ? '#e02820' : '#000';
+      ctx.fillText(`BOMB ${Math.ceil(BOMB_SECONDS - rm.bomb.t)}`, rx + rw - 6, ry + 22);
+    } else if (showMarks && rm.bomb.owner === spy.name) {
+      ctx.fillStyle = '#e02820';
+      ctx.fillText('BOMB SET', rx + rw - 6, ry + 22);
+    }
+  }
+
+  if (spy.msgTimer > 0) {
+    ctx.fillStyle = 'rgba(0,0,0,0.78)';
+    ctx.fillRect(rx + 52, ry + 14, 130, 14);
+    ctx.fillStyle = '#ffd447';
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(spy.msg, rx + 117, ry + 24);
+  }
+  ctx.restore();
+
+  // Right sidebar
+  const sx = 248;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 9px monospace';
+  ctx.fillText('TIME', sx + 12, yOff + 14);
+  ctx.font = 'bold 12px monospace';
+  ctx.fillStyle = spy.time < 30 && Math.floor(globalTime * 3) % 2 ? '#e02820' : '#fff';
+  ctx.fillText(formatTime(spy.time), sx + 6, yOff + 27);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 9px monospace';
+  ctx.fillText('POWER', sx + 8, yOff + 38);
+  ctx.fillStyle = '#333';
+  ctx.fillRect(sx + 4, yOff + 41, 60, 7);
+  ctx.fillStyle = isKO ? '#666' : '#f04098';
+  ctx.fillRect(sx + 4, yOff + 41, Math.max(0, (spy.power / 100) * 60), 7);
+
+  const x0 = sx + 4, y0 = yOff + 52;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(x0, y0, 60, 62);
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x0 + 2, y0 + 2, 56, 58);
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 8px monospace';
+  ctx.fillStyle = spy.bag ? '#0a7a0a' : '#c02020';
+  ctx.fillText(spy.bag ? 'BAG OK' : 'NO BAG', x0 + 30, y0 + 12);
+  SECRETS.forEach((it, i) => {
+    const has = spy.secrets.includes(it);
+    const bx2 = x0 + 6 + i * 12;
+    ctx.fillStyle = has ? SECRET_STYLE[it][1] : '#ddd';
+    ctx.fillRect(bx2, y0 + 16, 11, 11);
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx2 + 0.5, y0 + 16.5, 10, 10);
+    ctx.fillStyle = has ? '#000' : '#aaa';
+    ctx.font = 'bold 6px monospace';
+    ctx.fillText(SECRET_STYLE[it][0], bx2 + 5.5, y0 + 24);
+  });
+  ctx.font = 'bold 7px monospace';
+  ctx.fillStyle = '#555';
+  ctx.fillText('HAND', x0 + 30, y0 + 37);
+  ctx.font = 'bold 8px monospace';
+  ctx.fillStyle = spy.hand ? (TOOLS.includes(spy.hand) ? '#0060c0' : '#a05000') : '#999';
+  ctx.fillText(spy.hand || '-', x0 + 30, y0 + 46);
+  ctx.fillStyle = '#c02020';
+  ctx.fillText(`[${TRAPS[spy.trapIdx].name}]`, x0 + 30, y0 + 56);
+}
+
+function drawSpySprite(x, y, color, dir, walkFrame, big, punching = false, hit = false) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(dir * (big ? 1.5 : 1), big ? 1.5 : 1);
+  const main = color === 'WHITE' ? '#fff' : '#000';
+  const out = color === 'WHITE' ? '#000' : '#fff';
+  const leg = Math.sin(walkFrame) * 3;
+
+  ctx.strokeStyle = main;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-2, 0); ctx.lineTo(-2 - leg, 8);
+  ctx.moveTo(2, 0); ctx.lineTo(2 + leg, 8);
+  ctx.stroke();
+
+  ctx.fillStyle = main;
+  ctx.strokeStyle = out;
+  ctx.lineWidth = 1;
+  ctx.fillRect(-5, -14, 10, 14);
+  ctx.strokeRect(-5, -14, 10, 14);
+  // arm
+  const armLen = punching ? 13 : 5;
+  ctx.fillRect(4, -11, armLen, 3);
+  ctx.strokeRect(4, -11, armLen, 3);
+  // hat
+  ctx.fillRect(-8, -22, 16, 3);
+  ctx.fillRect(-5, -27, 10, 5);
+  ctx.strokeRect(-5, -27, 10, 5);
+  // nose
+  ctx.fillStyle = '#e08030';
+  ctx.beginPath();
+  ctx.moveTo(4, -18); ctx.lineTo(15, -16); ctx.lineTo(4, -14);
+  ctx.closePath();
+  ctx.fill();
+  if (hit) {
+    ctx.strokeStyle = '#ff3030';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-9, -30); ctx.lineTo(-4, -24);
+    ctx.moveTo(9, -30); ctx.lineTo(4, -24);
+    ctx.moveTo(0, -33); ctx.lineTo(0, -28);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawKoSprite(x, y, color) {
+  const main = color === 'WHITE' ? '#fff' : '#000';
+  const out = color === 'WHITE' ? '#000' : '#fff';
+  ctx.fillStyle = main;
+  ctx.strokeStyle = out;
+  ctx.lineWidth = 1;
+  ctx.fillRect(x - 13, y - 5, 22, 7);
+  ctx.strokeRect(x - 13, y - 5, 22, 7);
+  ctx.fillRect(x + 8, y - 8, 8, 10);
+  ctx.strokeRect(x + 8, y - 8, 8, 10);
+  ctx.fillStyle = '#e08030';
+  ctx.fillRect(x + 16, y - 4, 6, 2);
+  ctx.fillStyle = '#e02820';
+  ctx.font = 'bold 8px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('X X', x + 6, y - 11 + Math.sin(globalTime * 8) * 1.5);
+}
+
+function drawGameOver() {
+  ctx.fillStyle = 'rgba(0,0,0,0.82)';
+  ctx.fillRect(0, 0, W, H);
+  drawRetroFrame(24, 68, W - 48, 104);
+  ctx.fillStyle = '#ffd447';
+  ctx.font = 'bold 18px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(gameOverMsg, 160, 114);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 11px monospace';
+  ctx.fillText('PRESS START / TAP TO RETRY', 160, 148);
+}
+
+function render() {
+  if (currentState === STATE.TITLE) drawTitle();
+  else if (currentState === STATE.SELECT) drawSelect();
+  else if (currentState === STATE.MAP) drawMap();
+  else {
+    drawSplitView(whiteSpy, blackSpy, 0);
+    drawSplitView(blackSpy, whiteSpy, 120);
+    if (currentState === STATE.GAMEOVER) drawGameOver();
+  }
+}
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+  lastFrameTime = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+window.onload = function () {
+  lastFrameTime = performance.now();
+  requestAnimationFrame(loop);
+};
+</script>
+</body>
+</html>
