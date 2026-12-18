@@ -1042,30 +1042,6 @@
         this.showToast('全反応ページの復元コードをコピーしました！');
       },
 
-      loadState() {
-        try {
-          const embeddedEl = document.getElementById('embedded-state');
-          if (embeddedEl && embeddedEl.textContent && embeddedEl.textContent.trim() !== 'null') {
-            const parsed = JSON.parse(embeddedEl.textContent);
-            if (parsed && parsed.config && parsed.rows) {
-              this.state = { ...createDefaultState(), ...parsed, config: { ...createDefaultState().config, ...parsed.config }, ui: { ...createDefaultState().ui, ...(parsed.ui || {}) } };
-              return;
-            }
-          }
-          const saved = localStorage.getItem(STORAGE_KEY);
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            if (parsed && parsed.config && parsed.rows) {
-              this.state = { ...createDefaultState(), ...parsed, config: { ...createDefaultState().config, ...parsed.config }, ui: { ...createDefaultState().ui, ...(parsed.ui || {}) } };
-            }
-          }
-        } catch (e) {}
-      },
-
-      saveState() {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state)); } catch (e) {}
-      },
-
       loadPresets() {
         try {
           const raw = localStorage.getItem(PRESETS_KEY);
