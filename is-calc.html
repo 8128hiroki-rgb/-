@@ -1641,14 +1641,9 @@
           if (setMatch) {
             parsePairs(setMatch[1]).forEach(({ key, val }) => {
               const cfgKey = cfgKeyMap[key];
-        if (!pageSwitched && !cfgUpdated && !calibUpdated && appliedCount === 0) {
-          return this.showToast('認識できるコマンドが見つかりませんでした（例: page / set / calib / r1）');
-        }
-
-        if (pageSwitched || cfgUpdated) {
-          this.renderReactionTabs();
-          this.renderConfig();
-        }
+              if (!cfgKey) return;
+              const num = Number(String(val).replace(/,/g, ''));
+              this.state.config[cfgKey] = (/(Mw|Slope|Rt)$/.test(cfgKey) && val !== '' && !isNaN(num)) ? num : val;
               if (cfgKey.startsWith('prod2') || cfgKey.startsWith('prod3')) this.state.ui.showByprods = true;
               cfgUpdated = true;
             });
@@ -1715,11 +1710,11 @@
           }
         });
 
-        if (!cfgUpdated && !calibUpdated && appliedCount === 0) {
-          return this.showToast('認識できるコマンドが見つかりませんでした（例: set / calib / r1）');
+        if (!pageSwitched && !cfgUpdated && !calibUpdated && appliedCount === 0) {
+          return this.showToast('認識できるコマンドが見つかりませんでした（例: page / set / calib / r1）');
         }
 
-        if (cfgUpdated) this.renderConfig();
+        if (pageSwitched || cfgUpdated) { this.renderReactionTabs(); this.renderConfig(); }
 
         let calibMsg = '';
         if (calibUpdated) {
