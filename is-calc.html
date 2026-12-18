@@ -1,0 +1,2259 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IS-Calc Simple | 内部標準法 反応計算シート</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .sheet-input {
+      outline: none;
+      transition: background-color 0.12s, box-shadow 0.12s;
+    }
+    .sheet-input:focus {
+      background-color: #eff6ff !important;
+      box-shadow: inset 0 0 0 2px #2563eb;
+      z-index: 10;
+      position: relative;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+    .excel-table th {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      border-right: 1px solid #cbd5e1;
+      border-bottom: 2px solid #94a3b8;
+    }
+    .excel-table td {
+      border-right: 1px solid #e2e8f0;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .sticky-col-run {
+      position: sticky;
+      left: 0;
+      z-index: 15;
+    }
+    .memo-cell-wrap {
+      position: relative;
+    }
+    .memo-input-expandable:focus {
+      position: absolute;
+      left: 0;
+      top: 0;
+      min-width: 280px;
+      height: 100%;
+      z-index: 25;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18);
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- トップヘッダー -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="w-full px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 flex-1 min-w-[200px]">
+        <div class="w-8 h-8 rounded-lg bg-blue-600 text-white font-bold flex items-center justify-center text-sm shadow-xs shrink-0">
+          IS
+        </div>
+        <div class="flex-1 max-w-md min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs font-bold text-slate-400 shrink-0">IS-Calc</span>
+            <input type="text" id="exp-title" oninput="app.updateTitle(this.value)" placeholder="実験タイトルを入力" class="w-full text-sm sm:text-base font-bold text-slate-900 bg-slate-50 hover:bg-slate-100 focus:bg-white border border-transparent focus:border-blue-400 rounded-md px-2 py-0.5 outline-none transition">
+          </div>
+        </div>
+      </div>
+
+      <!-- モード切替 & アクションボタン（スマホ折り返し崩れ防止） -->
+      <div class="flex flex-wrap items-center gap-1.5">
+        <div class="bg-slate-100 p-0.5 rounded-lg flex items-center text-xs font-semibold">
+          <button id="tab-sheet" onclick="app.switchView('sheet')" class="px-2.5 py-1.5 rounded-md bg-white text-blue-700 shadow-xs transition whitespace-nowrap">
+            反応計算シート
+          </button>
+          <button id="tab-calib" onclick="app.switchView('calib')" class="px-2.5 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition whitespace-nowrap">
+            検量線 (a)
+          </button>
+        </div>
+
+        <button onclick="app.openCommandModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition flex items-center gap-1 shadow-xs whitespace-nowrap">
+          <span>⌨️ コマンド</span>
+        </button>
+
+        <button onclick="app.openCloudModal()" class="px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition flex items-center gap-1 shadow-xs whitespace-nowrap">
+          <span>☁️ クラウド</span>
+        </button>
+
+        <button onclick="app.openPhotoModal()" class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold transition flex items-center gap-1 shadow-xs whitespace-nowrap">
+          <span>📷 写真・撮影</span>
+        </button>
+
+        <button onclick="app.toggleNumpad()" id="btn-numpad" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition flex items-center gap-1 whitespace-nowrap">
+          <span>🔢 テンキー</span>
+        </button>
+
+        <button onclick="app.openChartModal()" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition flex items-center gap-1 shadow-xs whitespace-nowrap">
+          <span>📈 表・グラフ</span>
+        </button>
+
+        <button onclick="app.openWordPreviewModal()" class="px-2.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold transition flex items-center gap-1 shadow-xs whitespace-nowrap">
+          <span>📝 Word表出力</span>
+        </button>
+
+        <button onclick="app.copyTsvForExcel()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition flex items-center gap-1 shadow-xs whitespace-nowrap">
+          <span>📋 Excelコピー</span>
+        </button>
+
+        <button onclick="app.openSaveShareModal('html')" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition flex items-center gap-1 shadow-xs whitespace-nowrap">
+          <span>☁️ 保存 / 共有</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 w-full px-3 sm:px-5 py-3">
+
+    <!-- ==================== ビュー1: 反応計算シート ==================== -->
+    <section id="view-sheet" class="space-y-3">
+
+      <!-- 上部：試薬・共通設定バー -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+            <h2 class="text-xs font-bold text-slate-700">基質・反応物質1〜3・IS の設定（全行に自動適用）</h2>
+          </div>
+          <button type="button" onclick="app.toggleConfigArea()" id="btn-toggle-config" class="text-[11px] font-semibold text-slate-500 hover:text-slate-800 px-2 py-0.5 rounded border border-slate-200 bg-slate-50 whitespace-nowrap">
+            🔼 設定をたたむ
+          </button>
+        </div>
+
+        <div id="config-collapsible-body" class="space-y-2.5">
+          <!-- GC装置名・プログラム名 & 条件プリセット -->
+          <div class="flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+            <div class="flex items-center gap-1.5 flex-1 min-w-[140px]">
+              <label for="cfg-gc-name" class="text-xs font-bold text-slate-600 whitespace-nowrap">GC名:</label>
+              <input type="text" id="cfg-gc-name" oninput="app.updateConfig('gcName', this.value)" placeholder="例: GC-2014" class="w-full text-xs bg-white border border-slate-300 rounded px-2 py-1 focus:border-blue-500 outline-none">
+            </div>
+            <div class="flex items-center gap-1.5 flex-1 min-w-[160px]">
+              <label for="cfg-gc-prog" class="text-xs font-bold text-slate-600 whitespace-nowrap">プログラム:</label>
+              <input type="text" id="cfg-gc-prog" oninput="app.updateConfig('gcProgram', this.value)" placeholder="例: 15min.gcm" class="w-full text-xs bg-white border border-slate-300 rounded px-2 py-1 focus:border-blue-500 outline-none">
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 flex-1 min-w-[220px]">
+              <label for="preset-select" class="text-xs font-bold text-indigo-700 whitespace-nowrap">プリセット:</label>
+              <select id="preset-select" onchange="app.loadPreset(this.value)" class="flex-1 min-w-[120px] text-xs bg-white border border-indigo-200 rounded px-2 py-1 text-slate-700 focus:border-indigo-500 outline-none">
+                <option value="">-- 保存済み条件 (0件) --</option>
+              </select>
+              <button type="button" onclick="app.saveCurrentAsPreset()" class="px-2 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold whitespace-nowrap">保存</button>
+              <button type="button" onclick="app.deleteSelectedPreset()" class="px-2 py-1 rounded bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-semibold whitespace-nowrap">削除</button>
+            </div>
+          </div>
+
+          <!-- 必須3カード横一列（基質・反応物質1・IS） -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <!-- ① 基質 (Substrate) -->
+            <div class="rounded-lg bg-sky-50/70 border border-sky-200 p-2.5">
+              <div class="flex items-center justify-between gap-1.5 mb-1.5">
+                <span class="text-xs font-bold text-sky-900">① 基質 (Substrate)</span>
+                <button type="button" onclick="app.lookupMW('sub')" class="text-[11px] bg-sky-600 hover:bg-sky-700 text-white px-2 py-0.5 rounded font-semibold whitespace-nowrap transition">MW検索</button>
+              </div>
+              <div class="grid grid-cols-12 gap-1.5 items-end">
+                <div class="col-span-4">
+                  <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">化合物名</label>
+                  <input type="text" id="cfg-sub-name" oninput="app.updateConfig('subName', this.value)" placeholder="例: ベンゾニトリル" class="w-full text-xs font-semibold bg-white border border-slate-300 rounded px-1.5 py-1 focus:border-sky-500 outline-none">
+                </div>
+                <div class="col-span-3">
+                  <label class="block text-[10px] font-bold text-slate-700 mb-0.5">MW</label>
+                  <input type="number" step="any" id="cfg-sub-mw" onfocus="this.select()" oninput="app.updateConfig('subMw', this.value)" placeholder="103.04" class="w-full text-xs font-mono font-bold text-slate-900 bg-white border border-slate-300 rounded px-1.5 py-1 focus:border-sky-500 outline-none">
+                </div>
+                <div class="col-span-3">
+                  <label class="block text-[10px] font-semibold text-sky-800 mb-0.5">傾き a</label>
+                  <input type="number" step="any" id="cfg-sub-slope" onfocus="this.select()" oninput="app.updateConfig('subSlope', this.value)" placeholder="1.000" class="w-full text-xs font-mono font-semibold bg-white border border-sky-400 rounded px-1.5 py-1 focus:border-sky-600 outline-none">
+                </div>
+                <div class="col-span-2">
+                  <label class="block text-[10px] font-semibold text-amber-800 mb-0.5">RT</label>
+                  <input type="number" step="any" id="cfg-sub-rt" onfocus="this.select()" oninput="app.updateConfig('subRt', this.value)" placeholder="3.35" class="w-full text-xs font-mono bg-amber-50/70 border border-amber-300 rounded px-1 py-1 focus:border-amber-500 outline-none">
+                </div>
+              </div>
+            </div>
+
+            <!-- ② 反応物質1 (主生成物) -->
+            <div class="rounded-lg bg-emerald-50/70 border border-emerald-200 p-2.5">
+              <div class="flex items-center justify-between gap-1.5 mb-1.5">
+                <span class="text-xs font-bold text-emerald-900">② 反応物質1 (主)</span>
+                <button type="button" onclick="app.lookupMW('prod1')" class="text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-0.5 rounded font-semibold whitespace-nowrap transition">MW検索</button>
+              </div>
+              <div class="grid grid-cols-12 gap-1.5 items-end">
+                <div class="col-span-4">
+                  <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">化合物名</label>
+                  <input type="text" id="cfg-prod1-name" oninput="app.updateConfig('prod1Name', this.value)" placeholder="例: ベンジルアミン" class="w-full text-xs font-semibold bg-white border border-slate-300 rounded px-1.5 py-1 focus:border-emerald-500 outline-none">
+                </div>
+                <div class="col-span-3">
+                  <label class="block text-[10px] font-bold text-slate-700 mb-0.5">MW</label>
+                  <input type="number" step="any" id="cfg-prod1-mw" onfocus="this.select()" oninput="app.updateConfig('prod1Mw', this.value)" placeholder="107.15" class="w-full text-xs font-mono font-bold text-slate-900 bg-white border border-slate-300 rounded px-1.5 py-1 focus:border-emerald-500 outline-none">
+                </div>
+                <div class="col-span-3">
+                  <label class="block text-[10px] font-semibold text-emerald-800 mb-0.5">傾き a</label>
+                  <input type="number" step="any" id="cfg-prod1-slope" onfocus="this.select()" oninput="app.updateConfig('prod1Slope', this.value)" placeholder="1.000" class="w-full text-xs font-mono font-semibold bg-white border border-emerald-400 rounded px-1.5 py-1 focus:border-emerald-600 outline-none">
+                </div>
+                <div class="col-span-2">
+                  <label class="block text-[10px] font-semibold text-amber-800 mb-0.5">RT</label>
+                  <input type="number" step="any" id="cfg-prod1-rt" onfocus="this.select()" oninput="app.updateConfig('prod1Rt', this.value)" placeholder="3.92" class="w-full text-xs font-mono bg-amber-50/70 border border-amber-300 rounded px-1 py-1 focus:border-amber-500 outline-none">
+                </div>
+              </div>
+            </div>
+
+            <!-- ⑤ 内部標準物質 (IS) -->
+            <div class="rounded-lg bg-indigo-50/70 border border-indigo-200 p-2.5">
+              <div class="flex items-center justify-between gap-1.5 mb-1.5">
+                <span class="text-xs font-bold text-indigo-900">⑤ 内部標準物質 (IS)</span>
+                <button type="button" onclick="app.lookupMW('is')" class="text-[11px] bg-indigo-600 hover:bg-indigo-700 text-white px-2 py-0.5 rounded font-semibold whitespace-nowrap transition">MW検索</button>
+              </div>
+              <div class="grid grid-cols-12 gap-1.5 items-end">
+                <div class="col-span-5">
+                  <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">内部標準物質名</label>
+                  <input type="text" id="cfg-is-name" oninput="app.updateConfig('isName', this.value)" placeholder="例: Biphenyl" class="w-full text-xs font-semibold bg-white border border-slate-300 rounded px-1.5 py-1 focus:border-indigo-500 outline-none">
+                </div>
+                <div class="col-span-4">
+                  <label class="block text-[10px] font-bold text-slate-700 mb-0.5">MW</label>
+                  <input type="number" step="any" id="cfg-is-mw" onfocus="this.select()" oninput="app.updateConfig('isMw', this.value)" placeholder="154.21" class="w-full text-xs font-mono font-bold text-slate-900 bg-white border border-slate-300 rounded px-1.5 py-1 focus:border-indigo-500 outline-none">
+                </div>
+                <div class="col-span-3">
+                  <label class="block text-[10px] font-semibold text-amber-800 mb-0.5">RT</label>
+                  <input type="number" step="any" id="cfg-is-rt" onfocus="this.select()" oninput="app.updateConfig('isRt', this.value)" placeholder="7.51" class="w-full text-xs font-mono bg-amber-50/70 border border-amber-300 rounded px-1 py-1 focus:border-amber-500 outline-none">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 副生成物2・3設定カード（「副生成物2・3列」ON時に連動表示） -->
+          <div id="byprod-config-cards" class="hidden grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-0.5">
+            <div class="rounded-lg bg-teal-50/70 border border-teal-200 p-2.5">
+              <div class="flex items-center justify-between gap-1.5 mb-1.5">
+                <span class="text-xs font-bold text-teal-900">③ 反応物質2 (副1)</span>
+                <button type="button" onclick="app.lookupMW('prod2')" class="text-[11px] bg-teal-600 hover:bg-teal-700 text-white px-2 py-0.5 rounded font-semibold whitespace-nowrap transition">MW検索</button>
+              </div>
+              <div class="grid grid-cols-12 gap-1.5 items-end">
+                <div class="col-span-4">
+                  <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">化合物名</label>
+                  <input type="text" id="cfg-prod2-name" oninput="app.updateConfig('prod2Name', this.value)" placeholder="例: 副生成物1" class="w-full text-xs font-semibold bg-white border border-slate-300 rounded px-1.5 py-1 focus:border-teal-500 outline-none">
+                </div>
+                <div class="col-span-3">
+                  <label class="block text-[10px] font-bold text-slate-700 mb-0.5">MW</label>
+                  <input type="number" step="any" id="cfg-prod2-mw" onfocus="this.select()" oninput="app.updateConfig('prod2Mw', this.value)" placeholder="MW" class="w-full text-xs font-mono font-bold text-slate-900 bg-white border border-slate-300 rounded px-1.5 py-1 focus:border-teal-500 outline-none">
+                </div>
+                <div class="col-span-3">
+                  <label class="block text-[10px] font-semibold text-teal-800 mb-0.5">傾き a</label>
+                  <input type="number" step="any" id="cfg-prod2-slope" onfocus="this.select()" oninput="app.updateConfig('prod2Slope', this.value)" placeholder="1.000" class="w-full text-xs font-mono font-semibold bg-white border border-teal-400 rounded px-1.5 py-1 focus:border-teal-600 outline-none">
+                </div>
+                <div class="col-span-2">
+                  <label class="block text-[10px] font-semibold text-amber-800 mb-0.5">RT</label>
+                  <input type="number" step="any" id="cfg-prod2-rt" onfocus="this.select()" oninput="app.updateConfig('prod2Rt', this.value)" placeholder="RT" class="w-full text-xs font-mono bg-amber-50/70 border border-amber-300 rounded px-1 py-1 focus:border-amber-500 outline-none">
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-lg bg-amber-50/70 border border-amber-200 p-2.5">
+              <div class="flex items-center justify-between gap-1.5 mb-1.5">
+                <span class="text-xs font-bold text-amber-900">④ 反応物質3 (副2)</span>
+                <button type="button" onclick="app.lookupMW('prod3')" class="text-[11px] bg-amber-600 hover:bg-amber-700 text-white px-2 py-0.5 rounded font-semibold whitespace-nowrap transition">MW検索</button>
+              </div>
+              <div class="grid grid-cols-12 gap-1.5 items-end">
+                <div class="col-span-4">
+                  <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">化合物名</label>
+                  <input type="text" id="cfg-prod3-name" oninput="app.updateConfig('prod3Name', this.value)" placeholder="例: 副生成物2" class="w-full text-xs font-semibold bg-white border border-slate-300 rounded px-1.5 py-1 focus:border-amber-500 outline-none">
+                </div>
+                <div class="col-span-3">
+                  <label class="block text-[10px] font-bold text-slate-700 mb-0.5">MW</label>
+                  <input type="number" step="any" id="cfg-prod3-mw" onfocus="this.select()" oninput="app.updateConfig('prod3Mw', this.value)" placeholder="MW" class="w-full text-xs font-mono font-bold text-slate-900 bg-white border border-slate-300 rounded px-1.5 py-1 focus:border-amber-500 outline-none">
+                </div>
+                <div class="col-span-3">
+                  <label class="block text-[10px] font-semibold text-amber-800 mb-0.5">傾き a</label>
+                  <input type="number" step="any" id="cfg-prod3-slope" onfocus="this.select()" oninput="app.updateConfig('prod3Slope', this.value)" placeholder="1.000" class="w-full text-xs font-mono font-semibold bg-white border border-amber-400 rounded px-1.5 py-1 focus:border-amber-600 outline-none">
+                </div>
+                <div class="col-span-2">
+                  <label class="block text-[10px] font-semibold text-amber-800 mb-0.5">RT</label>
+                  <input type="number" step="any" id="cfg-prod3-rt" onfocus="this.select()" oninput="app.updateConfig('prod3Rt', this.value)" placeholder="RT" class="w-full text-xs font-mono bg-amber-50/70 border border-amber-300 rounded px-1 py-1 focus:border-amber-500 outline-none">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- メイン：Excel風1行1RUN入力テーブル -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+        <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm font-bold text-slate-800">実験データ一覧</span>
+            <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-800 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-md cursor-pointer select-none">
+              <input type="checkbox" id="toggle-wide-memo" onchange="app.toggleWideMemo(this.checked)" class="rounded text-sky-600">
+              <span>条件メモ広く</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-md cursor-pointer select-none">
+              <input type="checkbox" id="toggle-byprod-cols" onchange="app.toggleColumnGroup('showByprods', this.checked)" class="rounded text-teal-600">
+              <span>副生成物2・3列</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 px-2.5 py-1 rounded-md cursor-pointer select-none">
+              <input type="checkbox" id="toggle-mmol-cols" onchange="app.toggleColumnGroup('showMmol', this.checked)" class="rounded text-blue-600">
+              <span>mmol詳細列</span>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex items-center gap-1 bg-white border border-slate-300 rounded-md px-1.5 py-1 text-xs">
+              <button type="button" onclick="app.changePage(-1)" id="btn-page-prev" class="px-1.5 py-0.5 rounded hover:bg-slate-100 disabled:opacity-40 font-bold text-slate-700">◀</button>
+              <span id="page-indicator" class="font-mono font-bold text-slate-800 px-1.5 whitespace-nowrap">RUN 1〜20 / 20行</span>
+              <button type="button" onclick="app.changePage(1)" id="btn-page-next" class="px-1.5 py-0.5 rounded hover:bg-slate-100 disabled:opacity-40 font-bold text-slate-700">▶</button>
+            </div>
+            <button onclick="app.fillMassDown()" class="text-xs px-2.5 py-1.5 rounded-md bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold transition whitespace-nowrap">
+              mass全行コピー
+            </button>
+            <button onclick="app.addRows(20)" class="text-xs px-2.5 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold transition whitespace-nowrap">
+              + 20行追加
+            </button>
+          </div>
+        </div>
+
+        <div id="table-scroll-container" class="overflow-x-auto w-full">
+          <table class="excel-table w-full border-collapse text-left text-sm">
+            <thead>
+              <tr class="bg-slate-200 text-slate-800 font-bold text-center text-xs">
+                <th rowspan="2" class="py-1.5 px-1 w-9 bg-slate-200 text-slate-700" title="Word出力するRUNだけチェック">
+                  <input type="checkbox" id="chk-select-all-runs" onchange="app.toggleSelectAllRuns(this.checked)" class="rounded text-blue-600">
+                </th>
+                <th rowspan="2" class="py-1.5 px-1.5 w-14 bg-slate-200 text-slate-900 sticky-col-run z-30">RUN</th>
+                <th rowspan="2" class="py-1.5 px-1.5 w-16 bg-sky-100/80 text-sky-900">Time</th>
+                <th id="th-col-memo" rowspan="2" class="py-1.5 px-2 min-w-[96px] bg-slate-100 text-slate-800 transition-all">条件メモ</th>
+                <th id="th-group-area" colspan="3" class="py-1 px-1.5 bg-rose-50 text-rose-800">AREA (ピーク面積)</th>
+                <th colspan="2" class="py-1 px-1.5 bg-emerald-100/80 text-emerald-900">仕込み mass (mg)</th>
+                <th id="th-group-yield" colspan="1" class="py-1 px-1.5 bg-emerald-100 text-emerald-950">Yield (%)</th>
+                <th rowspan="2" class="py-1.5 px-2 min-w-[68px] bg-sky-100 text-sky-900">Conv<br>(%)</th>
+                <th rowspan="2" id="th-sel-prod1" class="py-1.5 px-2 min-w-[74px] bg-indigo-100 text-indigo-900">Sel<br>(%)</th>
+                <th id="th-group-mmol" colspan="3" class="col-mmol hidden py-1 px-1.5 bg-slate-100 text-slate-700">物質量 (mmol)</th>
+                <th rowspan="2" class="py-1.5 px-2 w-24 bg-slate-100 text-slate-600">記入時刻</th>
+                <th rowspan="2" class="py-1.5 px-1.5 w-14 bg-slate-100 text-slate-500">操作</th>
+              </tr>
+              <tr class="bg-slate-100 text-slate-800 font-bold text-center text-xs">
+                <th id="th-area-sub" class="py-1 px-1.5 min-w-[76px] bg-rose-50/70 text-rose-700">ベンゾニトリル</th>
+                <th id="th-area-prod1" class="py-1 px-1.5 min-w-[76px] bg-emerald-50/80 text-emerald-800">ベンジルアミン</th>
+                <th id="th-area-prod2" class="col-byprod hidden py-1 px-1.5 min-w-[72px] bg-teal-50/80 text-teal-800">副生成物1</th>
+                <th id="th-area-prod3" class="col-byprod hidden py-1 px-1.5 min-w-[72px] bg-amber-50/80 text-amber-800">副生成物2</th>
+                <th id="th-area-is" class="py-1 px-1.5 min-w-[76px] bg-rose-50/70 text-rose-700">Biphenyl</th>
+                <th id="th-mass-sub" class="py-1 px-1.5 min-w-[74px] bg-emerald-50 text-emerald-800">ベンゾニトリル</th>
+                <th id="th-mass-is" class="py-1 px-1.5 min-w-[74px] bg-emerald-50 text-emerald-800">Biphenyl</th>
+                <th id="th-yield-prod1" class="py-1 px-1.5 min-w-[72px] bg-emerald-100/80 text-emerald-900">ベンジルアミン</th>
+                <th id="th-yield-prod2" class="col-byprod hidden py-1 px-1.5 min-w-[68px] bg-teal-100/70 text-teal-900">副生成物1</th>
+                <th id="th-yield-prod3" class="col-byprod hidden py-1 px-1.5 min-w-[68px] bg-amber-100/70 text-amber-900">副生成物2</th>
+                <th id="th-mmol-sub" class="col-mmol hidden py-1 px-1.5 min-w-[68px] bg-slate-50 text-slate-700">残存基質</th>
+                <th id="th-mmol-prod1" class="col-mmol hidden py-1 px-1.5 min-w-[68px] bg-slate-50 text-slate-700">ベンジルアミン</th>
+                <th id="th-mmol-prod2" class="col-mmol col-byprod hidden py-1 px-1.5 min-w-[64px] bg-slate-50 text-slate-700">副生成物1</th>
+                <th id="th-mmol-prod3" class="col-mmol col-byprod hidden py-1 px-1.5 min-w-[64px] bg-slate-50 text-slate-700">副生成物2</th>
+                <th id="th-mmol-is" class="col-mmol hidden py-1 px-1.5 min-w-[64px] bg-slate-50 text-slate-700">Biphenyl</th>
+              </tr>
+            </thead>
+            <tbody id="sheet-tbody" class="divide-y divide-slate-200 bg-white"></tbody>
+          </table>
+        </div>
+
+        <div class="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div id="page-tabs-list" class="flex flex-wrap items-center gap-1"></div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="app.changePage(-1)" id="btn-page-prev-bottom" class="px-2.5 py-1 rounded bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-40 font-semibold text-slate-700">◀ 前</button>
+            <span id="page-indicator-bottom" class="font-mono font-semibold text-slate-600">1 / 1</span>
+            <button type="button" onclick="app.changePage(1)" id="btn-page-next-bottom" class="px-2.5 py-1 rounded bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-40 font-semibold text-slate-700">次 ▶</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ビュー2: 検量線から傾きaを算出 ==================== -->
+    <section id="view-calib" class="hidden max-w-4xl mx-auto space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">標準サンプルデータから検量線の傾き a を算出</h2>
+            <p class="text-xs text-slate-500">原点通過の最小二乗法（Area_i / Area_IS = a × (mmol_i / mmol_IS)）で傾き a を求めます。</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="calib-target-mw-ref" class="text-xs font-bold text-slate-700">対象化合物:</label>
+            <select id="calib-target-mw-ref" onchange="app.recalcCalibration()" class="text-xs bg-slate-50 border border-slate-300 rounded-md px-2.5 py-1.5 font-semibold text-slate-800">
+              <option value="sub">① 基質 (Substrate)</option>
+              <option value="prod1">② 反応物質1 (主)</option>
+              <option value="prod2">③ 反応物質2 (副1)</option>
+              <option value="prod3">④ 反応物質3 (副2)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700">標準サンプル測定値</span>
+              <button onclick="app.addCalibRow()" class="text-xs px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">+ 点追加</button>
+            </div>
+            <div class="border border-slate-200 rounded-lg overflow-hidden">
+              <table class="w-full text-xs">
+                <thead class="bg-slate-100 text-slate-700">
+                  <tr>
+                    <th class="py-1.5 px-2 text-right">mass_i (mg)</th>
+                    <th class="py-1.5 px-2 text-right">mass_IS (mg)</th>
+                    <th class="py-1.5 px-2 text-right">AREA_i</th>
+                    <th class="py-1.5 px-2 text-right">AREA_IS</th>
+                    <th class="py-1.5 px-1 w-7"></th>
+                  </tr>
+                </thead>
+                <tbody id="calib-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-slate-50 rounded-xl border border-slate-200 p-3 flex flex-col justify-between space-y-3">
+            <canvas id="calib-canvas" width="360" height="200" class="w-full h-auto bg-white rounded-lg border border-slate-200"></canvas>
+            <div class="grid grid-cols-2 gap-2 text-center">
+              <div class="bg-white rounded-lg border border-blue-200 p-2">
+                <div class="text-[11px] text-slate-500 font-semibold">算出された傾き a</div>
+                <div id="calib-slope-out" class="text-lg font-mono font-bold text-blue-700">-</div>
+              </div>
+              <div class="bg-white rounded-lg border border-slate-200 p-2">
+                <div class="text-[11px] text-slate-500 font-semibold">決定係数 R²</div>
+                <div id="calib-r2-out" class="text-lg font-mono font-bold text-slate-800">-</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold text-slate-600">直接手入力:</span>
+            <input type="number" step="any" id="calib-manual-slope" placeholder="例: 0.985" class="w-28 text-xs font-mono border border-slate-300 rounded px-2 py-1">
+            <button onclick="app.applyManualSlopeToSheet()" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-800 text-white text-xs font-semibold">この値で反映</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="app.applyCalibToSheet('sub')" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">① 基質に反映</button>
+            <button onclick="app.applyCalibToSheet('prod1')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">② 反応物質1に反映</button>
+            <button onclick="app.applyCalibToSheet('prod2')" class="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold">③ 反応物質2に反映</button>
+            <button onclick="app.applyCalibToSheet('prod3')" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">④ 反応物質3に反映</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- コマンド一括入力モーダル（set / calib / r1 対応） -->
+  <div id="command-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-5 space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">⌨️ コマンド一括入力</h3>
+          <p class="text-xs text-slate-500">化合物設定（<code>set</code>）・検量線（<code>calib</code>）・RUNデータ（<code>r1</code>）をまとめて貼り付けて実行できます。</p>
+        </div>
+        <button onclick="app.closeCommandModal()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">閉じる</button>
+      </div>
+      <textarea id="command-input-textarea" rows="8" placeholder="# 化合物設定の例&#10;set title=&quot;ベンゾニトリル水素化&quot; sub_name=&quot;ベンゾニトリル&quot; sub_mw=103.04 p1_name=&quot;ベンジルアミン&quot; p1_mw=107.15 is_name=&quot;Biphenyl&quot; is_mw=154.21&#10;&#10;# 検量線の例&#10;calib clear target=p1&#10;calib m_i=5.0 m_is=10.0 a_i=45000 a_is=90000&#10;calib m_i=10.0 m_is=10.0 a_i=91000 a_is=90000&#10;&#10;# RUNデータの例&#10;r1 t=1h m_sub=10.2 m_is=10.0 sub=80140 p1=47213 is=13578 memo=&quot;80℃&quot;" class="w-full font-mono text-xs bg-slate-50 border border-slate-300 rounded-xl p-3 focus:bg-white focus:border-blue-500 outline-none"></textarea>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <span>使える命令: <b>set</b>（設定） / <b>calib</b>（検量線） / <b>r1</b>（RUN入力）</span>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="document.getElementById('command-input-textarea').value=''" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 font-semibold">クリア</button>
+          <button type="button" onclick="app.runCommandBatch()" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs">▶ 実行して表に反映</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Googleスプレッドシート（GAS）クラウド連携モーダル -->
+  <div id="cloud-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">☁️ Googleスプレッドシート連携</h3>
+          <p class="text-xs text-slate-500">1つのスプレッドシートに常に最新データを上書き保存・同期します。</p>
+        </div>
+        <button onclick="app.closeCloudModal()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">閉じる</button>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="cloud-gas-url" class="block text-xs font-bold text-slate-700">GAS ウェブアプリURL</label>
+        <input type="url" id="cloud-gas-url" placeholder="https://script.google.com/macros/s/.../exec" oninput="app.saveCloudUrl(this.value)" class="w-full text-xs font-mono bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 focus:bg-white focus:border-teal-500 outline-none">
+        <p class="text-[11px] text-slate-500">※手順は「GAS連携コード＆設定手順」をご確認ください。</p>
+      </div>
+
+      <div id="cloud-status-box" class="hidden text-xs font-semibold rounded-lg px-3 py-2 border"></div>
+
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button type="button" id="btn-cloud-save" onclick="app.saveToCloud()" class="py-2.5 px-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs flex items-center justify-center gap-1.5">
+          <span>⬆️ クラウド保存</span>
+        </button>
+        <button type="button" id="btn-cloud-load" onclick="app.loadFromCloud()" class="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs flex items-center justify-center gap-1.5">
+          <span>⬇️ 最新を読込</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 表・グラフ出力モーダル -->
+  <div id="chart-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full p-5 space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">📈 表・グラフ レポート出力</h3>
+          <p id="chart-subtitle" class="text-xs text-slate-500">グラフと計算結果一覧表をまとめたPNG画像を生成・保存できます。</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="app.downloadChartPng()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">🖼 PNG画像保存</button>
+          <button onclick="app.closeChartModal()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">閉じる</button>
+        </div>
+      </div>
+      <div class="bg-slate-50 rounded-xl border border-slate-200 p-3 overflow-x-auto">
+        <canvas id="reaction-chart-canvas" width="760" height="460" class="w-full h-auto bg-white rounded-lg"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Word表プレビューモーダル -->
+  <div id="word-preview-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full p-5 space-y-3 max-h-[92vh] overflow-y-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">📝 Word用 表データ プレビュー</h3>
+          <p id="word-preview-note" class="text-xs text-slate-500">チェックを入れたRUN（未チェック時は入力済みの全RUN）を表示しています。</p>
+        </div>
+        <button onclick="app.closeWordPreviewModal()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">閉じる</button>
+      </div>
+      <div id="word-preview-container" class="border border-slate-200 rounded-xl p-4 bg-white overflow-x-auto"></div>
+      <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+        <button onclick="app.copyWordHtmlTable()" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">📋 表をコピー(Word貼付用)</button>
+        <button onclick="app.copyWordTextTable()" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold">📄 テキスト表コピー(スマホ用)</button>
+        <button onclick="app.openSaveShareModal('word')" class="px-3 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold">💾 Word(.doc)保存・共有</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 保存 / 共有 選択モーダル（勝手に保存されるのを防止） -->
+  <div id="save-share-modal" class="hidden fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+        <h3 id="save-share-title" class="text-sm font-bold text-slate-900">保存・共有方法を選択</h3>
+        <button onclick="app.closeSaveShareModal()" class="text-slate-400 hover:text-slate-700 text-sm px-1">✕</button>
+      </div>
+      <p class="text-xs text-slate-600">Googleドライブ等へ送る「共有」か、端末へ「ファイル保存」かを選択してください。</p>
+      <div class="flex flex-col gap-2">
+        <button onclick="app.executePendingAction('share')" class="w-full py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-2">
+          <span>📤 共有する（Googleドライブ等）</span>
+        </button>
+        <button onclick="app.executePendingAction('download')" class="w-full py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold flex items-center justify-center gap-2">
+          <span>💾 端末に保存する（ダウンロード）</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 写真・カメラ撮影 GCレポート読取モーダル -->
+  <div id="photo-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-3xl w-full p-5 space-y-3 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">📷 GCレポート写真・カメラ撮影からのピーク識別</h3>
+          <p class="text-xs text-slate-500">カメラで撮影または写真を選択し、TIME と AREA の数字部分をドラッグで囲んでください。</p>
+        </div>
+        <button onclick="app.closePhotoModal()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">閉じる</button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3 bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-xs">
+        <div class="flex items-center gap-1.5">
+          <label for="photo-target-row" class="font-bold text-amber-900">反映先RUN:</label>
+          <select id="photo-target-row" class="bg-white border border-amber-300 rounded px-2 py-1 font-semibold text-slate-800"></select>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label for="photo-rt-tol" class="font-bold text-amber-900">RT許容誤差(±min):</label>
+          <input type="number" step="0.05" id="photo-rt-tol" value="0.20" onchange="app.rematchDetectedPeaks()" class="w-16 bg-white border border-amber-300 rounded px-2 py-1 font-mono text-slate-800">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div class="flex flex-col gap-1.5">
+          <div id="photo-dropzone" class="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-amber-500 rounded-xl p-3 bg-slate-50 transition min-h-[190px] relative select-none">
+            <input type="file" id="photo-file-input" accept="image/*" onchange="app.handlePhotoFile(this.files[0])" class="hidden">
+            <input type="file" id="photo-camera-input" accept="image/*" capture="environment" onchange="app.handlePhotoFile(this.files[0])" class="hidden">
+            <canvas id="photo-crop-canvas" class="hidden max-h-60 max-w-full rounded-lg shadow-xs cursor-crosshair touch-none border border-slate-300 bg-white"></canvas>
+            <div id="photo-crop-hint" class="hidden w-full text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1 mt-1.5 text-center font-semibold">
+              ✂️ <b>TIME と AREA の数字部分</b> をドラッグで囲むと即座に読み取ります
+            </div>
+            <div id="photo-upload-placeholder" class="text-center space-y-2.5 py-5 px-3 w-full">
+              <div class="flex flex-wrap items-center justify-center gap-2">
+                <label for="photo-camera-input" class="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer shadow-xs">📸 カメラで撮影する</label>
+                <label for="photo-file-input" class="px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer">📁 写真を選択</label>
+              </div>
+              <div class="text-[11px] text-slate-500">PCでは Ctrl+V でスクショを貼り付けできます</div>
+            </div>
+          </div>
+          <div id="photo-rotate-bar" class="hidden flex flex-wrap items-center justify-between gap-1.5 bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">
+            <div class="flex items-center gap-2">
+              <label for="photo-camera-input" class="px-2 py-0.5 rounded bg-amber-100 border border-amber-300 font-semibold cursor-pointer text-[11px]">📸 撮影</label>
+              <label for="photo-file-input" class="px-2 py-0.5 rounded bg-white border border-slate-300 font-semibold cursor-pointer text-[11px]">📁 別画像</label>
+            </div>
+            <div class="flex items-center gap-1">
+              <button type="button" id="btn-clear-crop" onclick="app.clearCropSelection()" class="hidden px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-[11px]">選択解除</button>
+              <button type="button" onclick="app.rotateAndReanalyze(-90)" class="px-2 py-0.5 rounded bg-white border border-slate-300 font-semibold text-[11px]">↺ 左90°</button>
+              <button type="button" onclick="app.rotateAndReanalyze(90)" class="px-2 py-0.5 rounded bg-white border border-slate-300 font-semibold text-[11px]">↻ 右90°</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="border border-slate-200 rounded-xl bg-slate-50 p-2.5 flex flex-col">
+          <div class="text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+            <span>検出された全ピーク一覧（クリック修正可）</span>
+            <span id="photo-peak-count" class="text-[11px] text-slate-500">0件</span>
+          </div>
+          <div id="photo-cropped-preview-wrap" class="hidden mb-2 bg-white border border-amber-200 rounded p-1.5">
+            <img id="photo-cropped-preview-img" alt="切り出し画像" class="max-h-24 mx-auto border border-slate-200 rounded bg-white">
+          </div>
+          <div class="overflow-y-auto max-h-48 bg-white rounded border border-slate-200">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-100 text-slate-600 sticky top-0">
+                <tr>
+                  <th class="px-2 py-1">PK</th>
+                  <th class="px-2 py-1">TIME (RT)</th>
+                  <th class="px-2 py-1 text-right">AREA</th>
+                </tr>
+              </thead>
+              <tbody id="photo-all-peaks-tbody" class="divide-y divide-slate-100 font-mono">
+                <tr><td colspan="3" class="px-2 py-4 text-center text-slate-400 font-sans">画像上で数字部分をドラッグで囲むと読み取ります</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="photo-loading" class="hidden py-2.5 text-center text-xs font-semibold text-amber-700 bg-amber-50 rounded-lg border border-amber-200">
+        ⏳ 選択範囲を高精度OCRで読み取り中です...
+      </div>
+
+      <div id="photo-error-box" class="hidden bg-rose-50 border border-rose-200 rounded-xl p-3 space-y-2 text-xs">
+        <div id="photo-error-msg" class="font-bold text-rose-800">数値を検出できませんでした。</div>
+        <div class="flex gap-2">
+          <textarea id="photo-fallback-text" rows="3" placeholder="例:&#10;6  3.356  80140&#10;8  3.920  47213" class="flex-1 font-mono text-xs bg-white border border-rose-300 rounded p-1.5 outline-none"></textarea>
+          <button type="button" onclick="app.parseFallbackReportText()" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold whitespace-nowrap self-end">テキスト照合</button>
+        </div>
+      </div>
+
+      <div id="photo-result-box" class="hidden bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2.5">
+        <div class="text-xs font-bold text-emerald-900">✅ RT自動推測結果（プルダウンで変更可）</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 text-xs">
+          <div class="bg-white p-2 rounded border border-sky-200">
+            <div class="flex justify-between items-center mb-1"><span id="res-label-sub" class="font-bold text-sky-800 truncate">基質</span><span id="res-rt-hint-sub" class="text-[10px] font-mono text-slate-500">RT:-</span></div>
+            <select id="res-select-sub" onchange="app.onPeakSelectChange('sub', this.value)" class="w-full text-[11px] font-mono border border-slate-200 rounded px-1 py-0.5 mb-1 bg-slate-50"></select>
+            <input type="number" step="any" id="res-area-sub" class="w-full font-mono font-bold border border-slate-300 rounded px-1.5 py-1 text-right">
+          </div>
+          <div class="bg-white p-2 rounded border border-emerald-200">
+            <div class="flex justify-between items-center mb-1"><span id="res-label-prod1" class="font-bold text-emerald-800 truncate">反応物質1</span><span id="res-rt-hint-prod1" class="text-[10px] font-mono text-slate-500">RT:-</span></div>
+            <select id="res-select-prod1" onchange="app.onPeakSelectChange('prod1', this.value)" class="w-full text-[11px] font-mono border border-slate-200 rounded px-1 py-0.5 mb-1 bg-slate-50"></select>
+            <input type="number" step="any" id="res-area-prod1" class="w-full font-mono font-bold border border-slate-300 rounded px-1.5 py-1 text-right">
+          </div>
+          <div class="bg-white p-2 rounded border border-teal-200">
+            <div class="flex justify-between items-center mb-1"><span id="res-label-prod2" class="font-bold text-teal-800 truncate">反応物質2</span><span id="res-rt-hint-prod2" class="text-[10px] font-mono text-slate-500">RT:-</span></div>
+            <select id="res-select-prod2" onchange="app.onPeakSelectChange('prod2', this.value)" class="w-full text-[11px] font-mono border border-slate-200 rounded px-1 py-0.5 mb-1 bg-slate-50"></select>
+            <input type="number" step="any" id="res-area-prod2" class="w-full font-mono font-bold border border-slate-300 rounded px-1.5 py-1 text-right">
+          </div>
+          <div class="bg-white p-2 rounded border border-amber-200">
+            <div class="flex justify-between items-center mb-1"><span id="res-label-prod3" class="font-bold text-amber-800 truncate">反応物質3</span><span id="res-rt-hint-prod3" class="text-[10px] font-mono text-slate-500">RT:-</span></div>
+            <select id="res-select-prod3" onchange="app.onPeakSelectChange('prod3', this.value)" class="w-full text-[11px] font-mono border border-slate-200 rounded px-1 py-0.5 mb-1 bg-slate-50"></select>
+            <input type="number" step="any" id="res-area-prod3" class="w-full font-mono font-bold border border-slate-300 rounded px-1.5 py-1 text-right">
+          </div>
+          <div class="bg-white p-2 rounded border border-indigo-200">
+            <div class="flex justify-between items-center mb-1"><span id="res-label-is" class="font-bold text-indigo-800 truncate">IS</span><span id="res-rt-hint-is" class="text-[10px] font-mono text-slate-500">RT:-</span></div>
+            <select id="res-select-is" onchange="app.onPeakSelectChange('is', this.value)" class="w-full text-[11px] font-mono border border-slate-200 rounded px-1 py-0.5 mb-1 bg-slate-50"></select>
+            <input type="number" step="any" id="res-area-is" class="w-full font-mono font-bold border border-slate-300 rounded px-1.5 py-1 text-right">
+          </div>
+        </div>
+        <div class="flex justify-end pt-1">
+          <button onclick="app.applyPhotoAreasToSheet()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs">選択したRUN行にこの面積を入力</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- フローティング・テンキー -->
+  <div id="floating-numpad" class="hidden fixed bottom-4 right-4 z-40 w-60 bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 p-3 select-none">
+    <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-700">
+      <span class="text-xs font-bold text-slate-300">数値テンキー入力</span>
+      <button onclick="app.toggleNumpad()" class="text-slate-400 hover:text-white text-xs px-1.5">✕</button>
+    </div>
+    <div class="grid grid-cols-3 gap-1.5 font-mono text-sm font-bold">
+      <button onmousedown="event.preventDefault(); app.numpadPress('7')" class="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700">7</button>
+      <button onmousedown="event.preventDefault(); app.numpadPress('8')" class="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700">8</button>
+      <button onmousedown="event.preventDefault(); app.numpadPress('9')" class="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700">9</button>
+      <button onmousedown="event.preventDefault(); app.numpadPress('4')" class="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700">4</button>
+      <button onmousedown="event.preventDefault(); app.numpadPress('5')" class="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700">5</button>
+      <button onmousedown="event.preventDefault(); app.numpadPress('6')" class="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700">6</button>
+      <button onmousedown="event.preventDefault(); app.numpadPress('1')" class="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700">1</button>
+      <button onmousedown="event.preventDefault(); app.numpadPress('2')" class="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700">2</button>
+      <button onmousedown="event.preventDefault(); app.numpadPress('3')" class="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700">3</button>
+      <button onmousedown="event.preventDefault(); app.numpadPress('0')" class="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700">0</button>
+      <button onmousedown="event.preventDefault(); app.numpadPress('.')" class="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700">.</button>
+      <button onmousedown="event.preventDefault(); app.numpadPress('BS')" class="py-2.5 rounded-lg bg-rose-900/80 hover:bg-rose-800 text-rose-200">⌫</button>
+      <button onmousedown="event.preventDefault(); app.numpadPress('CLR')" class="py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs">クリア</button>
+      <button onmousedown="event.preventDefault(); app.numpadPress('NEXT')" class="col-span-2 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs">次のセルへ ↵</button>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] hidden bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg"></div>
+  <script id="embedded-state" type="application/json">null</script>
+
+  <script>
+    const JA_TO_EN_DICT = {
+      "ベンゾニトリル": "benzonitrile", "ベンジルアミン": "benzylamine", "ビフェニル": "biphenyl",
+      "キノリン": "quinoline", "イソキノリン": "isoquinoline", "インドール": "indole",
+      "ピリジン": "pyridine", "アニソール": "anisole", "ベンズアルデヒド": "benzaldehyde",
+      "トルエン": "toluene", "スチレン": "styrene", "アセトフェノン": "acetophenone",
+      "ニトロベンゼン": "nitrobenzene", "アニリン": "aniline", "フェノール": "phenol",
+      "安息香酸": "benzoic acid", "メシチレン": "mesitylene", "ナフタレン": "naphthalene",
+      "ドデカン": "dodecane", "テトラデカン": "tetradecane", "ヘキサデカン": "hexadecane"
+    };
+
+    function resolveJapaneseToEnglish(name) {
+      const trimmed = (name || '').trim();
+      return JA_TO_EN_DICT[trimmed] || trimmed;
+    }
+
+    function incrementRunLabel(baseLabel, offset) {
+      const str = String(baseLabel ?? '').trim();
+      if (!str) return String(offset + 1);
+      const match = str.match(/^(.*?)(\d+)$/);
+      if (match) {
+        const prefix = match[1];
+        const numStr = match[2];
+        return `${prefix}${String(parseInt(numStr, 10) + offset).padStart(numStr.length, '0')}`;
+      }
+      return offset === 0 ? str : `${str}-${offset + 1}`;
+    }
+
+    function formatNowTimestamp() {
+      const now = new Date();
+      return `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function makeEmptyRow(runLabel = '') {
+      return {
+        selected: false, run: runLabel, time: '', memo: '',
+        areaSub: '', areaProd1: '', areaProd2: '', areaProd3: '', areaIs: '',
+        massSub: '', massIs: '', updatedAt: ''
+      };
+    }
+
+    const STORAGE_KEY = 'is_calc_simple_v2';
+    const PRESETS_KEY = 'is_calc_simple_presets_v1';
+    const SAVE_COUNTER_KEY = 'is_calc_save_counter_v1';
+    const GAS_URL_KEY = 'is_calc_gas_url_v1';
+
+    function createDefaultState() {
+      const rows = [];
+      for (let i = 0; i < 20; i++) rows.push(makeEmptyRow(String(i + 1)));
+      return {
+        config: {
+          title: '無題の実験シート', gcName: '', gcProgram: '',
+          subName: 'ベンゾニトリル', subMw: 103.04, subSlope: 1, subRt: '',
+          prod1Name: 'ベンジルアミン', prod1Mw: 107.15, prod1Slope: 1, prod1Rt: '',
+          prod2Name: '副生成物1', prod2Mw: '', prod2Slope: 1, prod2Rt: '',
+          prod3Name: '副生成物2', prod3Mw: '', prod3Slope: 1, prod3Rt: '',
+          isName: 'Biphenyl', isMw: 154.21, isRt: ''
+        },
+        ui: { showByprods: false, showMmol: false, wideMemo: false },
+        rows,
+        calibRows: [
+          { massI: 5.0, massIs: 10.0, areaI: 45000, areaIs: 90000 },
+          { massI: 10.0, massIs: 10.0, areaI: 91000, areaIs: 90000 },
+          { massI: 20.0, massIs: 10.0, areaI: 181000, areaIs: 90000 }
+        ]
+      };
+    }
+
+    function calculateRowMetrics(row, config) {
+      const areaSub = parseFloat(row.areaSub);
+      const areaProd1 = parseFloat(row.areaProd1);
+      const areaProd2 = parseFloat(row.areaProd2);
+      const areaProd3 = parseFloat(row.areaProd3);
+      const areaIs = parseFloat(row.areaIs);
+      const massSub = parseFloat(row.massSub);
+      const massIs = parseFloat(row.massIs);
+
+      const mwSub = parseFloat(config.subMw);
+      const mwIs = parseFloat(config.isMw);
+      const slopeSub = parseFloat(config.subSlope);
+      const slopeProd1 = parseFloat(config.prod1Slope);
+      const slopeProd2 = parseFloat(config.prod2Slope);
+      const slopeProd3 = parseFloat(config.prod3Slope);
+
+      const nIs = (!isNaN(massIs) && massIs > 0 && !isNaN(mwIs) && mwIs > 0) ? (massIs / mwIs) : null;
+      const nSubInit = (!isNaN(massSub) && massSub > 0 && !isNaN(mwSub) && mwSub > 0) ? (massSub / mwSub) : null;
+
+      const calcMoles = (area, slope) => (nIs !== null && !isNaN(area) && area >= 0 && !isNaN(areaIs) && areaIs > 0 && !isNaN(slope) && slope > 0) ? (area / areaIs) * nIs / slope : null;
+      const nSub = calcMoles(areaSub, slopeSub);
+      const nProd1 = calcMoles(areaProd1, slopeProd1);
+      const nProd2 = calcMoles(areaProd2, slopeProd2);
+      const nProd3 = calcMoles(areaProd3, slopeProd3);
+
+      const yield1 = (nProd1 !== null && nSubInit !== null && nSubInit > 0) ? (nProd1 / nSubInit) * 100 : null;
+      const yield2 = (nProd2 !== null && nSubInit !== null && nSubInit > 0) ? (nProd2 / nSubInit) * 100 : null;
+      const yield3 = (nProd3 !== null && nSubInit !== null && nSubInit > 0) ? (nProd3 / nSubInit) * 100 : null;
+      const conv = (nSub !== null && nSubInit !== null && nSubInit > 0) ? (1 - nSub / nSubInit) * 100 : null;
+      const sel1 = (yield1 !== null && conv !== null && conv > 0.0001) ? (yield1 / conv) * 100 : null;
+
+      return { nIs, nSubInit, nSub, nProd1, nProd2, nProd3, yield1, yield2, yield3, conv, sel1 };
+    }
+
+    const app = {
+      state: createDefaultState(),
+      presets: [],
+      activeInputEl: null,
+      lastCalibSlope: null,
+      configCollapsed: false,
+      detectedPeaks: [],
+      currentPage: 0,
+      pageSize: 20,
+      rawPhotoDataUrl: null,
+      photoRotationDeg: 0,
+      processedPhotoCanvas: null,
+      cropRect: null,
+      isDraggingCrop: false,
+      cropStartPt: null,
+      ocrJobId: 0,
+      pendingSaveType: 'html',
+
+      init() {
+        this.loadState();
+        this.loadPresets();
+        this.renderConfig();
+        this.renderPresetDropdown();
+        this.applyColumnVisibility();
+        this.renderSheet();
+        this.renderCalibTable();
+        this.recalcCalibration();
+        this.bindGlobalEvents();
+        this.initCropCanvasEvents();
+      },
+
+      loadState() {
+        try {
+          const embeddedEl = document.getElementById('embedded-state');
+          if (embeddedEl && embeddedEl.textContent && embeddedEl.textContent.trim() !== 'null') {
+            const parsed = JSON.parse(embeddedEl.textContent);
+            if (parsed && parsed.config && parsed.rows) {
+              this.state = { ...createDefaultState(), ...parsed, config: { ...createDefaultState().config, ...parsed.config }, ui: { ...createDefaultState().ui, ...(parsed.ui || {}) } };
+              return;
+            }
+          }
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed && parsed.config && parsed.rows) {
+              this.state = { ...createDefaultState(), ...parsed, config: { ...createDefaultState().config, ...parsed.config }, ui: { ...createDefaultState().ui, ...(parsed.ui || {}) } };
+            }
+          }
+        } catch (e) {}
+      },
+
+      saveState() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state)); } catch (e) {}
+      },
+
+      loadPresets() {
+        try {
+          const raw = localStorage.getItem(PRESETS_KEY);
+          this.presets = raw ? JSON.parse(raw) : [];
+        } catch (e) { this.presets = []; }
+      },
+
+      savePresets() {
+        try { localStorage.setItem(PRESETS_KEY, JSON.stringify(this.presets)); } catch (e) {}
+      },
+
+      renderPresetDropdown() {
+        const sel = document.getElementById('preset-select');
+        if (!sel) return;
+        sel.innerHTML = `<option value="">-- 保存済み条件 (${this.presets.length}件) --</option>`;
+        this.presets.forEach((p, idx) => {
+          const opt = document.createElement('option');
+          opt.value = String(idx);
+          opt.textContent = `${p.gcName ? `[${p.gcName}] ` : ''}${p.subName || '基質'} → ${p.prod1Name || '生成物'}`;
+          sel.appendChild(opt);
+        });
+      },
+
+      saveCurrentAsPreset() {
+        this.presets.unshift({ ...this.state.config });
+        this.savePresets();
+        this.renderPresetDropdown();
+        this.showToast('現在の条件をプリセットに保存しました');
+      },
+
+      loadPreset(idxStr) {
+        if (idxStr === '' || !this.presets[Number(idxStr)]) return;
+        Object.assign(this.state.config, this.presets[Number(idxStr)]);
+        this.saveState();
+        this.renderConfig();
+        this.recalcAllRows();
+        this.showToast('プリセットを読み込みました');
+      },
+
+      deleteSelectedPreset() {
+        const sel = document.getElementById('preset-select');
+        if (!sel || sel.value === '') return;
+        this.presets.splice(Number(sel.value), 1);
+        this.savePresets();
+        this.renderPresetDropdown();
+        this.showToast('プリセットを削除しました');
+      },
+
+      toggleConfigArea() {
+        this.configCollapsed = !this.configCollapsed;
+        document.getElementById('config-collapsible-body')?.classList.toggle('hidden', this.configCollapsed);
+        const btn = document.getElementById('btn-toggle-config');
+        if (btn) btn.textContent = this.configCollapsed ? '🔽 設定を開く' : '🔼 設定をたたむ';
+      },
+
+      toggleWideMemo(checked) {
+        this.state.ui.wideMemo = checked;
+        this.saveState();
+        this.applyColumnVisibility();
+      },
+
+      toggleColumnGroup(key, checked) {
+        this.state.ui[key] = checked;
+        this.saveState();
+        this.applyColumnVisibility();
+      },
+
+      applyColumnVisibility() {
+        const showByprods = !!this.state.ui.showByprods;
+        const showMmol = !!this.state.ui.showMmol;
+        const wideMemo = !!this.state.ui.wideMemo;
+
+        const chkB = document.getElementById('toggle-byprod-cols'); if (chkB) chkB.checked = showByprods;
+        const chkM = document.getElementById('toggle-mmol-cols'); if (chkM) chkM.checked = showMmol;
+        const chkW = document.getElementById('toggle-wide-memo'); if (chkW) chkW.checked = wideMemo;
+
+        document.getElementById('byprod-config-cards')?.classList.toggle('hidden', !showByprods);
+        const thMemo = document.getElementById('th-col-memo');
+        if (thMemo) thMemo.style.minWidth = wideMemo ? '240px' : '96px';
+        document.querySelectorAll('.memo-cell-td').forEach(td => td.style.minWidth = wideMemo ? '240px' : '96px');
+
+        const thArea = document.getElementById('th-group-area'); if (thArea) thArea.colSpan = showByprods ? 5 : 3;
+        const thYield = document.getElementById('th-group-yield'); if (thYield) thYield.colSpan = showByprods ? 3 : 1;
+        const thMmol = document.getElementById('th-group-mmol'); if (thMmol) thMmol.colSpan = showByprods ? 5 : 3;
+
+        document.querySelectorAll('.col-byprod').forEach(el => {
+          const isMmol = el.classList.contains('col-mmol');
+          el.classList.toggle('hidden', !(showByprods && (!isMmol || showMmol)));
+        });
+        document.querySelectorAll('.col-mmol').forEach(el => {
+          const isByprod = el.classList.contains('col-byprod');
+          el.classList.toggle('hidden', !(showMmol && (!isByprod || showByprods)));
+        });
+      },
+
+      switchView(viewName) {
+        const isSheet = viewName === 'sheet';
+        document.getElementById('view-sheet')?.classList.toggle('hidden', !isSheet);
+        document.getElementById('view-calib')?.classList.toggle('hidden', isSheet);
+        const tabSheet = document.getElementById('tab-sheet');
+        const tabCalib = document.getElementById('tab-calib');
+        if (tabSheet) tabSheet.className = isSheet ? 'px-2.5 py-1.5 rounded-md bg-white text-blue-700 shadow-xs transition whitespace-nowrap' : 'px-2.5 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition whitespace-nowrap';
+        if (tabCalib) tabCalib.className = !isSheet ? 'px-2.5 py-1.5 rounded-md bg-white text-blue-700 shadow-xs transition whitespace-nowrap' : 'px-2.5 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition whitespace-nowrap';
+        if (!isSheet) this.recalcCalibration();
+      },
+
+      updateTitle(val) {
+        this.state.config.title = val;
+        document.title = `${val || 'IS-Calc Simple'} | 反応計算シート`;
+        this.saveState();
+      },
+
+      updateConfig(key, val) {
+        this.state.config[key] = val;
+        this.saveState();
+        this.updateTableHeaders();
+        this.recalcAllRows();
+      },
+
+      renderConfig() {
+        const c = this.state.config;
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
+        setVal('exp-title', c.title); setVal('cfg-gc-name', c.gcName); setVal('cfg-gc-prog', c.gcProgram);
+        setVal('cfg-sub-name', c.subName); setVal('cfg-sub-mw', c.subMw); setVal('cfg-sub-slope', c.subSlope); setVal('cfg-sub-rt', c.subRt);
+        setVal('cfg-prod1-name', c.prod1Name); setVal('cfg-prod1-mw', c.prod1Mw); setVal('cfg-prod1-slope', c.prod1Slope); setVal('cfg-prod1-rt', c.prod1Rt);
+        setVal('cfg-prod2-name', c.prod2Name); setVal('cfg-prod2-mw', c.prod2Mw); setVal('cfg-prod2-slope', c.prod2Slope); setVal('cfg-prod2-rt', c.prod2Rt);
+        setVal('cfg-prod3-name', c.prod3Name); setVal('cfg-prod3-mw', c.prod3Mw); setVal('cfg-prod3-slope', c.prod3Slope); setVal('cfg-prod3-rt', c.prod3Rt);
+        setVal('cfg-is-name', c.isName); setVal('cfg-is-mw', c.isMw); setVal('cfg-is-rt', c.isRt);
+        this.updateTableHeaders();
+      },
+
+      updateTableHeaders() {
+        const c = this.state.config;
+        const sub = c.subName || '基質';
+        const prod1 = c.prod1Name || '反応物質1';
+        const prod2 = c.prod2Name || '反応物質2';
+        const prod3 = c.prod3Name || '反応物質3';
+        const is = c.isName || 'IS';
+        const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+        setTxt('th-area-sub', sub); setTxt('th-area-prod1', prod1); setTxt('th-area-prod2', prod2); setTxt('th-area-prod3', prod3); setTxt('th-area-is', is);
+        setTxt('th-mass-sub', sub); setTxt('th-mass-is', is);
+        setTxt('th-yield-prod1', prod1); setTxt('th-yield-prod2', prod2); setTxt('th-yield-prod3', prod3);
+        setTxt('th-sel-prod1', `${prod1} Sel(%)`);
+        setTxt('th-mmol-sub', `残存${sub}`); setTxt('th-mmol-prod1', prod1); setTxt('th-mmol-prod2', prod2); setTxt('th-mmol-prod3', prod3); setTxt('th-mmol-is', is);
+      },
+
+      async lookupMW(target) {
+        const nameKeyMap = { sub: 'subName', prod1: 'prod1Name', prod2: 'prod2Name', prod3: 'prod3Name', is: 'isName' };
+        const mwKeyMap = { sub: 'subMw', prod1: 'prod1Mw', prod2: 'prod2Mw', prod3: 'prod3Mw', is: 'isMw' };
+        const rawName = this.state.config[nameKeyMap[target]];
+        if (!rawName || !rawName.trim()) return this.showToast('先に化合物名を入力してください');
+        try {
+          const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(resolveJapaneseToEnglish(rawName))}/property/MolecularWeight/JSON`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('Not found');
+          const data = await res.json();
+          const mw = parseFloat(data?.PropertyTable?.Properties?.[0]?.MolecularWeight);
+          if (!mw) throw new Error('No MW');
+          this.state.config[mwKeyMap[target]] = mw;
+          this.saveState();
+          this.renderConfig();
+          this.recalcAllRows();
+          this.showToast(`MW = ${mw} を自動入力しました`);
+        } catch (e) {
+          this.showToast('分子量が見つかりませんでした');
+        }
+      },
+
+      toggleSelectAllRuns(checked) {
+        this.state.rows.forEach(r => r.selected = checked);
+        this.saveState();
+        this.renderSheet();
+      },
+
+      toggleRowSelect(rIdx, checked) {
+        this.state.rows[rIdx].selected = checked;
+        this.saveState();
+      },
+
+      changePage(delta) {
+        const totalPages = Math.max(1, Math.ceil(this.state.rows.length / this.pageSize));
+        const nextPage = this.currentPage + delta;
+        if (nextPage < 0) return;
+        if (nextPage >= totalPages) {
+          this.addRows(this.pageSize, true);
+          this.currentPage = totalPages;
+        } else {
+          this.currentPage = nextPage;
+        }
+        this.renderSheet();
+      },
+
+      goToPage(p) {
+        this.currentPage = p;
+        this.renderSheet();
+      },
+
+      updatePaginationUI() {
+        const totalRows = this.state.rows.length;
+        const totalPages = Math.max(1, Math.ceil(totalRows / this.pageSize));
+        if (this.currentPage >= totalPages) this.currentPage = totalPages - 1;
+        const startIdx = this.currentPage * this.pageSize;
+        const endIdx = Math.min(startIdx + this.pageSize, totalRows);
+        const topInd = document.getElementById('page-indicator');
+        const botInd = document.getElementById('page-indicator-bottom');
+        if (topInd) topInd.textContent = `RUN ${this.state.rows[startIdx]?.run || startIdx + 1}〜${this.state.rows[endIdx - 1]?.run || endIdx} / ${totalRows}行`;
+        if (botInd) botInd.textContent = `${this.currentPage + 1} / ${totalPages}`;
+        const prevTop = document.getElementById('btn-page-prev'); if (prevTop) prevTop.disabled = this.currentPage === 0;
+        const prevBot = document.getElementById('btn-page-prev-bottom'); if (prevBot) prevBot.disabled = this.currentPage === 0;
+
+        const tabsWrap = document.getElementById('page-tabs-list');
+        if (tabsWrap) {
+          tabsWrap.innerHTML = '';
+          for (let p = 0; p < totalPages; p++) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.onclick = () => this.goToPage(p);
+            btn.className = p === this.currentPage ? 'px-2 py-0.5 rounded bg-blue-600 text-white font-mono font-bold' : 'px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-700 font-mono';
+            btn.textContent = `P${p + 1}`;
+            tabsWrap.appendChild(btn);
+          }
+        }
+      },
+
+      renderSheet() {
+        const tbody = document.getElementById('sheet-tbody');
+        if (!tbody) return;
+        tbody.innerHTML = '';
+        const startIdx = this.currentPage * this.pageSize;
+        const endIdx = Math.min(startIdx + this.pageSize, this.state.rows.length);
+
+        for (let rIdx = startIdx; rIdx < endIdx; rIdx++) {
+          const row = this.state.rows[rIdx];
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-blue-50/30 transition-colors';
+          const m = calculateRowMetrics(row, this.state.config);
+          const fmtPct = (v) => (v !== null && isFinite(v)) ? v.toFixed(1) : '-';
+          const fmtMmol = (v) => (v !== null && isFinite(v)) ? v.toFixed(4) : '-';
+
+          tr.innerHTML = `
+            <td class="p-0 text-center bg-slate-50">
+              <input type="checkbox" ${row.selected ? 'checked' : ''} onchange="app.toggleRowSelect(${rIdx}, this.checked)" class="rounded text-blue-600">
+            </td>
+            <td class="p-0 bg-slate-100 sticky-col-run">
+              <input type="text" data-row="${rIdx}" data-col="run" value="${this.escapeAttr(row.run)}" onchange="app.onRunLabelEdit(${rIdx}, this.value)" class="sheet-input w-full h-9 px-1 text-center font-mono font-bold text-slate-800 bg-transparent text-sm">
+            </td>
+            <td class="p-0 bg-sky-50/30">
+              <input type="text" data-row="${rIdx}" data-col="time" value="${this.escapeAttr(row.time)}" placeholder="1h" oninput="app.onCellInput(${rIdx}, 'time', this.value)" class="sheet-input w-full h-9 px-1 text-center font-mono text-sky-900 bg-transparent text-xs">
+            </td>
+            <td class="p-0 bg-white memo-cell-td memo-cell-wrap" style="min-width:${this.state.ui.wideMemo ? '240px' : '96px'}">
+              <input type="text" data-row="${rIdx}" data-col="memo" value="${this.escapeAttr(row.memo)}" placeholder="メモ" oninput="app.onCellInput(${rIdx}, 'memo', this.value)" class="sheet-input memo-input-expandable w-full h-9 px-2 text-slate-800 bg-transparent text-xs">
+            </td>
+            <td class="p-0 bg-slate-50/70"><input type="number" step="any" data-row="${rIdx}" data-col="areaSub" value="${this.escapeAttr(row.areaSub)}" oninput="app.onCellInput(${rIdx}, 'areaSub', this.value)" class="sheet-input w-full h-9 px-1.5 text-right font-mono text-slate-900 bg-transparent text-sm"></td>
+            <td class="p-0 bg-emerald-50/20"><input type="number" step="any" data-row="${rIdx}" data-col="areaProd1" value="${this.escapeAttr(row.areaProd1)}" oninput="app.onCellInput(${rIdx}, 'areaProd1', this.value)" class="sheet-input w-full h-9 px-1.5 text-right font-mono text-slate-900 bg-transparent text-sm"></td>
+            <td class="col-byprod ${this.state.ui.showByprods ? '' : 'hidden'} p-0 bg-teal-50/20"><input type="number" step="any" data-row="${rIdx}" data-col="areaProd2" value="${this.escapeAttr(row.areaProd2)}" oninput="app.onCellInput(${rIdx}, 'areaProd2', this.value)" class="sheet-input w-full h-9 px-1.5 text-right font-mono text-slate-900 bg-transparent text-sm"></td>
+            <td class="col-byprod ${this.state.ui.showByprods ? '' : 'hidden'} p-0 bg-amber-50/20"><input type="number" step="any" data-row="${rIdx}" data-col="areaProd3" value="${this.escapeAttr(row.areaProd3)}" oninput="app.onCellInput(${rIdx}, 'areaProd3', this.value)" class="sheet-input w-full h-9 px-1.5 text-right font-mono text-slate-900 bg-transparent text-sm"></td>
+            <td class="p-0 bg-slate-50/70"><input type="number" step="any" data-row="${rIdx}" data-col="areaIs" value="${this.escapeAttr(row.areaIs)}" oninput="app.onCellInput(${rIdx}, 'areaIs', this.value)" class="sheet-input w-full h-9 px-1.5 text-right font-mono text-slate-900 bg-transparent text-sm"></td>
+            <td class="p-0 bg-emerald-50/40"><input type="number" step="any" data-row="${rIdx}" data-col="massSub" value="${this.escapeAttr(row.massSub)}" oninput="app.onCellInput(${rIdx}, 'massSub', this.value)" class="sheet-input w-full h-9 px-1.5 text-right font-mono text-emerald-950 bg-transparent text-sm"></td>
+            <td class="p-0 bg-emerald-50/40"><input type="number" step="any" data-row="${rIdx}" data-col="massIs" value="${this.escapeAttr(row.massIs)}" oninput="app.onCellInput(${rIdx}, 'massIs', this.value)" class="sheet-input w-full h-9 px-1.5 text-right font-mono text-emerald-950 bg-transparent text-sm"></td>
+            <td id="cell-yield1-${rIdx}" class="px-1.5 h-9 text-right font-mono font-bold text-emerald-700 bg-emerald-50/40 text-sm">${fmtPct(m.yield1)}</td>
+            <td id="cell-yield2-${rIdx}" class="col-byprod ${this.state.ui.showByprods ? '' : 'hidden'} px-1.5 h-9 text-right font-mono font-bold text-teal-700 bg-teal-50/40 text-sm">${fmtPct(m.yield2)}</td>
+            <td id="cell-yield3-${rIdx}" class="col-byprod ${this.state.ui.showByprods ? '' : 'hidden'} px-1.5 h-9 text-right font-mono font-bold text-amber-700 bg-amber-50/40 text-sm">${fmtPct(m.yield3)}</td>
+            <td id="cell-conv-${rIdx}" class="px-1.5 h-9 text-right font-mono font-bold text-sky-700 bg-sky-50/40 text-sm">${fmtPct(m.conv)}</td>
+            <td id="cell-sel1-${rIdx}" class="px-1.5 h-9 text-right font-mono font-bold text-indigo-700 bg-indigo-50/40 text-sm">${fmtPct(m.sel1)}</td>
+            <td id="cell-nsub-${rIdx}" class="col-mmol ${this.state.ui.showMmol ? '' : 'hidden'} px-1.5 h-9 text-right font-mono text-slate-600 text-xs">${fmtMmol(m.nSub)}</td>
+            <td id="cell-nprod1-${rIdx}" class="col-mmol ${this.state.ui.showMmol ? '' : 'hidden'} px-1.5 h-9 text-right font-mono text-slate-600 text-xs">${fmtMmol(m.nProd1)}</td>
+            <td id="cell-nprod2-${rIdx}" class="col-mmol col-byprod ${(this.state.ui.showMmol && this.state.ui.showByprods) ? '' : 'hidden'} px-1.5 h-9 text-right font-mono text-slate-600 text-xs">${fmtMmol(m.nProd2)}</td>
+            <td id="cell-nprod3-${rIdx}" class="col-mmol col-byprod ${(this.state.ui.showMmol && this.state.ui.showByprods) ? '' : 'hidden'} px-1.5 h-9 text-right font-mono text-slate-600 text-xs">${fmtMmol(m.nProd3)}</td>
+            <td id="cell-nis-${rIdx}" class="col-mmol ${this.state.ui.showMmol ? '' : 'hidden'} px-1.5 h-9 text-right font-mono text-slate-600 text-xs">${fmtMmol(m.nIs)}</td>
+            <td id="cell-updated-${rIdx}" class="px-1.5 h-9 text-center font-mono text-[11px] text-slate-500 bg-slate-50/40 whitespace-nowrap">${this.escapeAttr(row.updatedAt) || '-'}</td>
+            <td class="px-1 h-9 text-center whitespace-nowrap">
+              <button onclick="app.clearRow(${rIdx})" title="クリア" class="text-slate-400 hover:text-rose-600 px-1 text-xs">✕</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        }
+        this.updatePaginationUI();
+      },
+
+      onRunLabelEdit(rIdx, newVal) {
+        const trimmed = (newVal || '').trim();
+        this.state.rows[rIdx].run = trimmed;
+        if (trimmed !== '') {
+          for (let i = rIdx + 1; i < this.state.rows.length; i++) {
+            this.state.rows[i].run = incrementRunLabel(trimmed, i - rIdx);
+          }
+        }
+        this.saveState();
+        this.renderSheet();
+      },
+
+      onCellInput(rIdx, colKey, val) {
+        this.state.rows[rIdx][colKey] = val;
+        if (String(val ?? '').trim() !== '') {
+          const ts = formatNowTimestamp();
+          this.state.rows[rIdx].updatedAt = ts;
+          const tsEl = document.getElementById(`cell-updated-${rIdx}`);
+          if (tsEl) tsEl.textContent = ts;
+        }
+        this.saveState();
+        this.updateRowOutputs(rIdx);
+      },
+
+      updateRowOutputs(rIdx) {
+        const row = this.state.rows[rIdx];
+        if (!row) return;
+        const m = calculateRowMetrics(row, this.state.config);
+        const fmtPct = (v) => (v !== null && isFinite(v)) ? v.toFixed(1) : '-';
+        const fmtMmol = (v) => (v !== null && isFinite(v)) ? v.toFixed(4) : '-';
+        const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+        setTxt(`cell-yield1-${rIdx}`, fmtPct(m.yield1));
+        setTxt(`cell-yield2-${rIdx}`, fmtPct(m.yield2));
+        setTxt(`cell-yield3-${rIdx}`, fmtPct(m.yield3));
+        setTxt(`cell-conv-${rIdx}`, fmtPct(m.conv));
+        setTxt(`cell-sel1-${rIdx}`, fmtPct(m.sel1));
+        setTxt(`cell-nsub-${rIdx}`, fmtMmol(m.nSub));
+        setTxt(`cell-nprod1-${rIdx}`, fmtMmol(m.nProd1));
+        setTxt(`cell-nprod2-${rIdx}`, fmtMmol(m.nProd2));
+        setTxt(`cell-nprod3-${rIdx}`, fmtMmol(m.nProd3));
+        setTxt(`cell-nis-${rIdx}`, fmtMmol(m.nIs));
+      },
+
+      recalcAllRows() {
+        this.state.rows.forEach((_, idx) => this.updateRowOutputs(idx));
+      },
+
+      addRows(count = 20, silent = false) {
+        const lastRow = this.state.rows[this.state.rows.length - 1];
+        const baseRun = lastRow ? lastRow.run : String(this.state.rows.length);
+        for (let i = 0; i < count; i++) this.state.rows.push(makeEmptyRow(incrementRunLabel(baseRun, i + 1)));
+        this.saveState();
+        this.renderSheet();
+        if (!silent) this.showToast(`${count}行を追加しました`);
+      },
+
+      clearRow(rIdx) {
+        this.state.rows[rIdx] = makeEmptyRow(this.state.rows[rIdx].run);
+        this.saveState();
+        this.renderSheet();
+      },
+
+      fillMassDown() {
+        const first = this.state.rows[0];
+        if (!first || (!first.massSub && !first.massIs)) return this.showToast('1行目に mass(mg) を入力してください');
+        this.state.rows.forEach((row, idx) => {
+          if (idx > 0) { row.massSub = first.massSub; row.massIs = first.massIs; }
+        });
+        this.saveState();
+        this.renderSheet();
+        this.showToast('1行目の mass(mg) を全行にコピーしました');
+      },
+
+      escapeAttr(val) {
+        if (val === null || val === undefined) return '';
+        return String(val).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      },
+
+      bindGlobalEvents() {
+        document.addEventListener('focusin', (e) => {
+          if (e.target && e.target.classList.contains('sheet-input')) this.activeInputEl = e.target;
+        });
+        document.addEventListener('paste', (e) => {
+          const photoModal = document.getElementById('photo-modal');
+          if (photoModal && !photoModal.classList.contains('hidden')) {
+            const items = e.clipboardData?.items;
+            if (items) {
+              for (const item of items) {
+                if (item.type.startsWith('image/')) {
+                  e.preventDefault();
+                  const file = item.getAsFile();
+                  if (file) this.handlePhotoFile(file);
+                  return;
+                }
+              }
+            }
+          }
+        });
+      },
+
+      toggleNumpad() {
+        document.getElementById('floating-numpad')?.classList.toggle('hidden');
+      },
+
+      // ==================== Googleスプレッドシート (GAS) クラウド連携 ====================
+      openCloudModal() {
+        const input = document.getElementById('cloud-gas-url');
+        if (input) {
+          try {
+            input.value = localStorage.getItem(GAS_URL_KEY) || '';
+          } catch (e) {
+            input.value = '';
+          }
+        }
+        const statusBox = document.getElementById('cloud-status-box');
+        if (statusBox) statusBox.classList.add('hidden');
+        document.getElementById('cloud-modal')?.classList.remove('hidden');
+      },
+
+      closeCloudModal() {
+        document.getElementById('cloud-modal')?.classList.add('hidden');
+      },
+
+      saveCloudUrl(url) {
+        try {
+          localStorage.setItem(GAS_URL_KEY, String(url || '').trim());
+        } catch (e) {}
+      },
+
+      setCloudStatus(msg, isError = false) {
+        const box = document.getElementById('cloud-status-box');
+        if (!box) return;
+        box.textContent = msg;
+        box.className = isError
+          ? 'text-xs font-semibold rounded-lg px-3 py-2 border bg-rose-50 border-rose-200 text-rose-800'
+          : 'text-xs font-semibold rounded-lg px-3 py-2 border bg-emerald-50 border-emerald-200 text-emerald-800';
+        box.classList.remove('hidden');
+      },
+
+      async saveToCloud() {
+        const url = (document.getElementById('cloud-gas-url')?.value || '').trim();
+        if (!url || !url.startsWith('http')) {
+          return this.setCloudStatus('先に有効な GAS ウェブアプリURL を貼り付けてください。', true);
+        }
+        this.saveCloudUrl(url);
+        this.setCloudStatus('⏳ Googleスプレッドシートへ保存中...');
+        try {
+          const payload = JSON.stringify(this.state);
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: payload
+          });
+          const data = await res.json();
+          if (!data || !data.ok) throw new Error('保存エラー');
+          const timeStr = formatNowTimestamp();
+          this.setCloudStatus(`✅ クラウドに上書き保存しました（${timeStr}）`);
+          this.showToast('☁️ Googleスプレッドシートに保存しました');
+        } catch (err) {
+          this.setCloudStatus('保存に失敗しました。URLと「アクセスできるユーザー：全員」の設定を確認してください。', true);
+        }
+      },
+
+      async loadFromCloud() {
+        const url = (document.getElementById('cloud-gas-url')?.value || '').trim();
+        if (!url || !url.startsWith('http')) {
+          return this.setCloudStatus('先に有効な GAS ウェブアプリURL を貼り付けてください。', true);
+        }
+        this.saveCloudUrl(url);
+        this.setCloudStatus('⏳ クラウドから最新データを読込中...');
+        try {
+          const res = await fetch(url, { method: 'GET' });
+          const json = await res.json();
+          if (!json || !json.ok || !json.data) throw new Error('データなし');
+          const parsed = typeof json.data === 'string' ? JSON.parse(json.data) : json.data;
+          if (!parsed || !parsed.config || !parsed.rows) {
+            return this.setCloudStatus('まだクラウドに保存されたデータがありません。', true);
+          }
+          const defaults = createDefaultState();
+          this.state = {
+            ...defaults,
+            ...parsed,
+            config: { ...defaults.config, ...parsed.config },
+            ui: { ...defaults.ui, ...(parsed.ui || {}) }
+          };
+          this.saveState();
+          this.renderConfig();
+          this.applyColumnVisibility();
+          this.renderSheet();
+          this.renderCalibTable();
+          this.recalcCalibration();
+          this.setCloudStatus('✅ 最新データをクラウドから復元しました！');
+          this.showToast('☁️ クラウドからデータを読み込みました');
+        } catch (err) {
+          this.setCloudStatus('読込に失敗しました。URLとデプロイ設定を確認してください。', true);
+        }
+      },
+
+      numpadPress(key) {
+        const el = this.activeInputEl || document.querySelector('input[data-row="0"][data-col="areaSub"]');
+        if (!el) return;
+        el.focus();
+        const r = parseInt(el.dataset.row, 10);
+        const col = el.dataset.col;
+        if (key === 'NEXT') {
+          const next = document.querySelector(`input[data-row="${r + 1}"][data-col="${col}"]`);
+          if (next) { next.focus(); next.select(); }
+          return;
+        }
+        if (key === 'CLR') el.value = '';
+        else if (key === 'BS') el.value = el.value.slice(0, -1);
+        else { if (key === '.' && el.value.includes('.')) return; el.value += key; }
+        this.onCellInput(r, col, el.value);
+      },
+
+      // ==================== コマンド一括入力（set / calib / r1） ====================
+      openCommandModal() {
+        document.getElementById('command-modal')?.classList.remove('hidden');
+      },
+
+      closeCommandModal() {
+        document.getElementById('command-modal')?.classList.add('hidden');
+      },
+
+      runCommandBatch() {
+        const ta = document.getElementById('command-input-textarea');
+        const raw = (ta?.value || '').trim();
+        if (!raw) return this.showToast('コマンドを入力してください');
+
+        const keyMap = {
+          sub: 'areaSub', s: 'areaSub', area_sub: 'areaSub', areasub: 'areaSub',
+          p1: 'areaProd1', prod1: 'areaProd1', area_p1: 'areaProd1', areaprod1: 'areaProd1',
+          p2: 'areaProd2', prod2: 'areaProd2', area_p2: 'areaProd2', areaprod2: 'areaProd2',
+          p3: 'areaProd3', prod3: 'areaProd3', area_p3: 'areaProd3', areaprod3: 'areaProd3',
+          is: 'areaIs', area_is: 'areaIs', areais: 'areaIs',
+          ms: 'massSub', m_sub: 'massSub', mass_sub: 'massSub', masssub: 'massSub',
+          mi: 'massIs', m_is: 'massIs', mass_is: 'massIs', massis: 'massIs',
+          t: 'time', time: 'time', m: 'memo', memo: 'memo'
+        };
+
+        const cfgKeyMap = {
+          title: 'title', gc: 'gcName', gc_name: 'gcName', gcname: 'gcName',
+          prog: 'gcProgram', program: 'gcProgram', gc_prog: 'gcProgram',
+          sub_name: 'subName', subname: 'subName', sub_mw: 'subMw', submw: 'subMw',
+          sub_slope: 'subSlope', subslope: 'subSlope', sub_a: 'subSlope', sub_rt: 'subRt', subrt: 'subRt',
+          p1_name: 'prod1Name', prod1_name: 'prod1Name', p1_mw: 'prod1Mw', prod1_mw: 'prod1Mw',
+          p1_slope: 'prod1Slope', prod1_slope: 'prod1Slope', p1_a: 'prod1Slope', p1_rt: 'prod1Rt', prod1_rt: 'prod1Rt',
+          p2_name: 'prod2Name', prod2_name: 'prod2Name', p2_mw: 'prod2Mw', prod2_mw: 'prod2Mw',
+          p2_slope: 'prod2Slope', prod2_slope: 'prod2Slope', p2_a: 'prod2Slope', p2_rt: 'prod2Rt', prod2_rt: 'prod2Rt',
+          p3_name: 'prod3Name', prod3_name: 'prod3Name', p3_mw: 'prod3Mw', prod3_mw: 'prod3Mw',
+          p3_slope: 'prod3Slope', prod3_slope: 'prod3Slope', p3_a: 'prod3Slope', p3_rt: 'prod3Rt', prod3_rt: 'prod3Rt',
+          is_name: 'isName', isname: 'isName', is_mw: 'isMw', ismw: 'isMw', is_rt: 'isRt', isrt: 'isRt'
+        };
+
+        const calibTargetMap = { sub: 'sub', s: 'sub', substrate: 'sub', p1: 'prod1', prod1: 'prod1', p2: 'prod2', prod2: 'prod2', p3: 'prod3', prod3: 'prod3' };
+        const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#') && !l.startsWith('//'));
+        const ts = formatNowTimestamp();
+        let appliedCount = 0, cfgUpdated = false, calibUpdated = false, calibTarget = null, calibPointsAdded = 0;
+
+        const parsePairs = (str) => {
+          const pairs = [];
+          const pairRegex = /([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/g;
+          let match;
+          while ((match = pairRegex.exec(str)) !== null) {
+            pairs.push({ key: match[1].toLowerCase(), val: (match[2] ?? match[3] ?? match[4] ?? '').trim() });
+          }
+          return pairs;
+        };
+
+        lines.forEach(line => {
+          const setMatch = line.match(/^(?:set|cfg|config)\b(.*)$/i);
+          if (setMatch) {
+            parsePairs(setMatch[1]).forEach(({ key, val }) => {
+              const cfgKey = cfgKeyMap[key];
+              if (!cfgKey) return;
+              if (cfgKey.endsWith('Mw') || cfgKey.endsWith('Slope') || cfgKey.endsWith('Rt')) {
+                const num = parseFloat(val.replace(/,/g, ''));
+                this.state.config[cfgKey] = isNaN(num) ? '' : num;
+              } else {
+                this.state.config[cfgKey] = val;
+              }
+              if (cfgKey.startsWith('prod2') || cfgKey.startsWith('prod3')) this.state.ui.showByprods = true;
+              cfgUpdated = true;
+            });
+            return;
+          }
+
+          const calibMatch = line.match(/^(?:calib|cal)\b(.*)$/i);
+          if (calibMatch) {
+            const rest = calibMatch[1].trim();
+            if (/\b(?:clear|reset)\b/i.test(rest)) {
+              this.state.calibRows = [];
+              calibUpdated = true;
+            }
+            let mI = null, mIs = null, aI = null, aIs = null;
+            parsePairs(rest).forEach(({ key, val }) => {
+              const cleaned = val.replace(/,/g, '');
+              if (key === 'target' || key === 'for') {
+                const mapped = calibTargetMap[val.toLowerCase()];
+                if (mapped) calibTarget = mapped;
+              } else if (key === 'm_i' || key === 'mass_i' || key === 'mi') mI = parseFloat(cleaned);
+              else if (key === 'm_is' || key === 'mass_is' || key === 'mis') mIs = parseFloat(cleaned);
+              else if (key === 'a_i' || key === 'area_i' || key === 'ai') aI = parseFloat(cleaned);
+              else if (key === 'a_is' || key === 'area_is' || key === 'ais') aIs = parseFloat(cleaned);
+            });
+            if (mI !== null && mIs !== null && aI !== null && aIs !== null && !isNaN(mI) && !isNaN(mIs) && !isNaN(aI) && !isNaN(aIs)) {
+              this.state.calibRows.push({ massI: mI, massIs: mIs, areaI: aI, areaIs: aIs });
+              calibPointsAdded++;
+              calibUpdated = true;
+            }
+            return;
+          }
+
+          const runMatch = line.match(/^(?:run|r)\s*=?\s*([A-Za-z0-9_-]+)/i);
+          if (!runMatch) return;
+          const runToken = runMatch[1];
+          let rIdx = this.state.rows.findIndex(r => String(r.run || '').trim().toLowerCase() === runToken.toLowerCase());
+          if (rIdx === -1 && /^\d+$/.test(runToken)) {
+            const num = parseInt(runToken, 10);
+            if (num >= 1) {
+              while (this.state.rows.length < num) {
+                const last = this.state.rows[this.state.rows.length - 1];
+                this.state.rows.push(makeEmptyRow(incrementRunLabel(last ? last.run : '', 1)));
+              }
+              rIdx = num - 1;
+            }
+          }
+          if (rIdx === -1) return;
+
+          let updatedAny = false;
+          parsePairs(line.slice(runMatch[0].length)).forEach(({ key, val }) => {
+            const targetField = keyMap[key];
+            if (!targetField) return;
+            if (targetField.startsWith('area') || targetField.startsWith('mass')) {
+              this.state.rows[rIdx][targetField] = val.replace(/,/g, '');
+              if (targetField === 'areaProd2' || targetField === 'areaProd3') this.state.ui.showByprods = true;
+            } else {
+              this.state.rows[rIdx][targetField] = val;
+            }
+            updatedAny = true;
+          });
+          if (updatedAny) {
+            this.state.rows[rIdx].updatedAt = ts;
+            appliedCount++;
+          }
+        });
+
+        if (!cfgUpdated && !calibUpdated && appliedCount === 0) {
+          return this.showToast('認識できるコマンドが見つかりませんでした（例: set / calib / r1）');
+        }
+
+        if (cfgUpdated) this.renderConfig();
+
+        let calibMsg = '';
+        if (calibUpdated) {
+          if (this.state.calibRows.length === 0) this.state.calibRows = [{ massI: '', massIs: '', areaI: '', areaIs: '' }];
+          if (calibTarget) {
+            const sel = document.getElementById('calib-target-mw-ref');
+            if (sel) sel.value = calibTarget;
+          }
+          this.renderCalibTable();
+          this.recalcCalibration();
+          if (calibPointsAdded > 0 && calibTarget && this.lastCalibSlope !== null) {
+            const slopeKeyMap = { sub: 'subSlope', prod1: 'prod1Slope', prod2: 'prod2Slope', prod3: 'prod3Slope' };
+            const rounded = Number(this.lastCalibSlope.toFixed(4));
+            this.state.config[slopeKeyMap[calibTarget]] = rounded;
+            if (calibTarget === 'prod2' || calibTarget === 'prod3') this.state.ui.showByprods = true;
+            this.renderConfig();
+            calibMsg = `検量線(${calibPointsAdded}点→a=${rounded})`;
+          } else {
+            calibMsg = calibPointsAdded > 0 ? `検量線(${calibPointsAdded}点追加)` : '検量線リセット';
+          }
+        }
+
+        this.saveState();
+        this.applyColumnVisibility();
+        this.renderSheet();
+        this.closeCommandModal();
+
+        const parts = [];
+        if (cfgUpdated) parts.push('化合物設定');
+        if (calibMsg) parts.push(calibMsg);
+        if (appliedCount > 0) parts.push(`RUNデータ${appliedCount}行`);
+        this.showToast(`${parts.join('・')}をコマンドから反映しました！`);
+      },
+
+      // ==================== 検量線計算 ====================
+      renderCalibTable() {
+        const tbody = document.getElementById('calib-tbody');
+        if (!tbody) return;
+        tbody.innerHTML = '';
+        this.state.calibRows.forEach((row, idx) => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="p-1"><input type="number" step="any" value="${this.escapeAttr(row.massI)}" oninput="app.onCalibInput(${idx}, 'massI', this.value)" class="w-full px-1.5 py-1 font-mono border border-slate-200 rounded text-right"></td>
+            <td class="p-1"><input type="number" step="any" value="${this.escapeAttr(row.massIs)}" oninput="app.onCalibInput(${idx}, 'massIs', this.value)" class="w-full px-1.5 py-1 font-mono border border-slate-200 rounded text-right"></td>
+            <td class="p-1"><input type="number" step="any" value="${this.escapeAttr(row.areaI)}" oninput="app.onCalibInput(${idx}, 'areaI', this.value)" class="w-full px-1.5 py-1 font-mono border border-slate-200 rounded text-right"></td>
+            <td class="p-1"><input type="number" step="any" value="${this.escapeAttr(row.areaIs)}" oninput="app.onCalibInput(${idx}, 'areaIs', this.value)" class="w-full px-1.5 py-1 font-mono border border-slate-200 rounded text-right"></td>
+            <td class="p-1 text-center"><button onclick="app.removeCalibRow(${idx})" class="text-slate-400 hover:text-rose-600">✕</button></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      },
+
+      addCalibRow() {
+        this.state.calibRows.push({ massI: '', massIs: '', areaI: '', areaIs: '' });
+        this.saveState();
+        this.renderCalibTable();
+      },
+
+      removeCalibRow(idx) {
+        if (this.state.calibRows.length <= 1) return;
+        this.state.calibRows.splice(idx, 1);
+        this.saveState();
+        this.renderCalibTable();
+        this.recalcCalibration();
+      },
+
+      onCalibInput(idx, key, val) {
+        this.state.calibRows[idx][key] = val;
+        this.saveState();
+        this.recalcCalibration();
+      },
+
+      recalcCalibration() {
+        const refType = document.getElementById('calib-target-mw-ref')?.value || 'sub';
+        const mwMap = {
+          sub: parseFloat(this.state.config.subMw),
+          prod1: parseFloat(this.state.config.prod1Mw),
+          prod2: parseFloat(this.state.config.prod2Mw),
+          prod3: parseFloat(this.state.config.prod3Mw)
+        };
+        const mwI = mwMap[refType];
+        const mwIs = parseFloat(this.state.config.isMw);
+
+        const points = [];
+        if (!isNaN(mwI) && mwI > 0 && !isNaN(mwIs) && mwIs > 0) {
+          this.state.calibRows.forEach(r => {
+            const mI = parseFloat(r.massI), mIs = parseFloat(r.massIs), aI = parseFloat(r.areaI), aIs = parseFloat(r.areaIs);
+            if (!isNaN(mI) && mI > 0 && !isNaN(mIs) && mIs > 0 && !isNaN(aI) && aI >= 0 && !isNaN(aIs) && aIs > 0) {
+              points.push({ x: (mI / mwI) / (mIs / mwIs), y: aI / aIs });
+            }
+          });
+        }
+
+        let slope = null, r2 = null;
+        if (points.length >= 1) {
+          let sumXY = 0, sumXX = 0;
+          points.forEach(p => { sumXY += p.x * p.y; sumXX += p.x * p.x; });
+          if (sumXX > 0) {
+            slope = sumXY / sumXX;
+            const meanY = points.reduce((acc, p) => acc + p.y, 0) / points.length;
+            let ssTot = 0, ssRes = 0;
+            points.forEach(p => { ssTot += Math.pow(p.y - meanY, 2); ssRes += Math.pow(p.y - slope * p.x, 2); });
+            r2 = ssTot > 0 ? Math.max(0, 1 - ssRes / ssTot) : 1;
+          }
+        }
+
+        this.lastCalibSlope = slope;
+        const slopeOut = document.getElementById('calib-slope-out'); if (slopeOut) slopeOut.textContent = slope !== null ? slope.toFixed(4) : '-';
+        const r2Out = document.getElementById('calib-r2-out'); if (r2Out) r2Out.textContent = r2 !== null ? r2.toFixed(4) : '-';
+        this.drawCalibChart(points, slope);
+      },
+
+      drawCalibChart(points, slope) {
+        const canvas = document.getElementById('calib-canvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width, h = canvas.height, pad = 28;
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(pad, 10); ctx.lineTo(pad, h - pad); ctx.lineTo(w - 10, h - pad); ctx.stroke();
+        if (!points.length || slope === null) return;
+        const maxX = Math.max(...points.map(p => p.x)) * 1.15;
+        const maxY = Math.max(...points.map(p => p.y), slope * maxX) * 1.15;
+        const toPxX = (x) => pad + (x / maxX) * (w - pad - 15);
+        const toPxY = (y) => (h - pad) - (y / maxY) * (h - pad - 15);
+        ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(toPxX(0), toPxY(0)); ctx.lineTo(toPxX(maxX), toPxY(slope * maxX)); ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        points.forEach(p => { ctx.beginPath(); ctx.arc(toPxX(p.x), toPxY(p.y), 4, 0, Math.PI * 2); ctx.fill(); });
+      },
+
+      applyManualSlopeToSheet() {
+        const manualVal = parseFloat(document.getElementById('calib-manual-slope')?.value);
+        const target = document.getElementById('calib-target-mw-ref')?.value || 'sub';
+        if (isNaN(manualVal) || manualVal <= 0) return this.showToast('有効な傾き a を入力してください');
+        this.lastCalibSlope = manualVal;
+        this.applyCalibToSheet(target);
+      },
+
+      applyCalibToSheet(target) {
+        if (this.lastCalibSlope === null) return this.showToast('先に標準サンプル値を入力してください');
+        const slopeKeyMap = { sub: 'subSlope', prod1: 'prod1Slope', prod2: 'prod2Slope', prod3: 'prod3Slope' };
+        const rounded = Number(this.lastCalibSlope.toFixed(4));
+        this.state.config[slopeKeyMap[target]] = rounded;
+        if (target === 'prod2' || target === 'prod3') this.state.ui.showByprods = true;
+        this.saveState();
+        this.renderConfig();
+        this.applyColumnVisibility();
+        this.recalcAllRows();
+        this.switchView('sheet');
+        this.showToast(`傾き a = ${rounded} を反映しました`);
+      },
+
+      // ==================== 表・グラフ出力 ====================
+      openChartModal() {
+        document.getElementById('chart-modal')?.classList.remove('hidden');
+        this.drawReactionChart();
+      },
+      closeChartModal() {
+        document.getElementById('chart-modal')?.classList.add('hidden');
+      },
+      drawReactionChart() {
+        const canvas = document.getElementById('reaction-chart-canvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const validRows = this.state.rows.map((r, idx) => ({ row: r, idx, metrics: calculateRowMetrics(r, this.state.config) }))
+          .filter(item => item.metrics.yield1 !== null || item.metrics.conv !== null);
+
+        const chartH = 300;
+        const tableRowH = 24;
+        const tableHeaderH = 28;
+        const tableAreaH = validRows.length > 0 ? (tableHeaderH + validRows.length * tableRowH + 24) : 0;
+        canvas.width = 760;
+        canvas.height = chartH + tableAreaH;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        if (validRows.length === 0) {
+          ctx.fillStyle = '#64748b'; ctx.font = '14px Inter, sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('計算済みのデータがありません。AREA と mass(mg) を入力してください。', canvas.width / 2, 150);
+          return;
+        }
+
+        const c = this.state.config;
+        const padL = 55, padR = 25, padT = 42, padB = 45;
+        const plotW = canvas.width - padL - padR;
+        const plotH = chartH - padT - padB;
+
+        ctx.strokeStyle = '#e2e8f0'; ctx.fillStyle = '#64748b'; ctx.font = '11px JetBrains Mono, monospace'; ctx.textAlign = 'right';
+        for (let pct = 0; pct <= 100; pct += 20) {
+          const y = padT + plotH - (pct / 100) * plotH;
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(canvas.width - padR, y); ctx.stroke();
+          ctx.fillText(`${pct}%`, padL - 8, y + 4);
+        }
+
+        const hasTime = validRows.some(v => String(v.row.time || '').trim() !== '');
+        const series = [
+          { label: `${c.prod1Name || '反応物質1'} Yield`, color: '#10b981', getVal: m => m.yield1 },
+          { label: 'Conv (%)', color: '#0284c7', getVal: m => m.conv },
+          { label: `${c.prod1Name || '反応物質1'} Sel`, color: '#4f46e5', getVal: m => m.sel1 }
+        ];
+
+        let legX = padL;
+        ctx.font = 'bold 11px Inter, sans-serif'; ctx.textAlign = 'left';
+        series.forEach(s => {
+          ctx.fillStyle = s.color; ctx.fillRect(legX, 14, 12, 12);
+          ctx.fillStyle = '#1e293b'; ctx.fillText(s.label, legX + 16, 24);
+          legX += ctx.measureText(s.label).width + 32;
+        });
+
+        const stepX = plotW / Math.max(1, validRows.length);
+        validRows.forEach((item, i) => {
+          const cx = padL + stepX * (i + 0.5);
+          ctx.fillStyle = '#334155'; ctx.font = '11px Inter, sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(hasTime && item.row.time ? String(item.row.time) : `RUN ${item.row.run || item.idx + 1}`, cx, chartH - padB + 18);
+        });
+
+        series.forEach((s, sIdx) => {
+          ctx.strokeStyle = s.color; ctx.fillStyle = s.color; ctx.lineWidth = 2.2;
+          if (hasTime) {
+            ctx.beginPath(); let started = false;
+            validRows.forEach((item, i) => {
+              const val = s.getVal(item.metrics);
+              if (val === null || !isFinite(val)) return;
+              const cx = padL + stepX * (i + 0.5);
+              const cy = padT + plotH - (Math.max(0, Math.min(110, val)) / 100) * plotH;
+              if (!started) { ctx.moveTo(cx, cy); started = true; } else ctx.lineTo(cx, cy);
+            });
+            ctx.stroke();
+            validRows.forEach((item, i) => {
+              const val = s.getVal(item.metrics);
+              if (val === null || !isFinite(val)) return;
+              const cx = padL + stepX * (i + 0.5);
+              const cy = padT + plotH - (Math.max(0, Math.min(110, val)) / 100) * plotH;
+              ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
+            });
+          } else {
+            const barW = Math.min(18, (stepX * 0.75) / series.length);
+            const offset = (sIdx - (series.length - 1) / 2) * (barW + 2);
+            validRows.forEach((item, i) => {
+              const val = s.getVal(item.metrics);
+              if (val === null || !isFinite(val)) return;
+              const barH = (Math.max(0, Math.min(100, val)) / 100) * plotH;
+              ctx.fillRect(padL + stepX * (i + 0.5) + offset - barW / 2, padT + plotH - barH, barW, barH);
+            });
+          }
+        });
+
+        // 下部に計算結果テーブルを描画
+        let yPos = chartH + 6;
+        const cols = [
+          { label: 'RUN', x: 35, w: 60 },
+          { label: 'Time', x: 95, w: 70 },
+          { label: '条件メモ', x: 165, w: 220 },
+          { label: 'Yield(%)', x: 385, w: 110 },
+          { label: 'Conv(%)', x: 495, w: 110 },
+          { label: 'Sel(%)', x: 605, w: 120 }
+        ];
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(35, yPos, 690, tableHeaderH);
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 11px Inter, sans-serif'; ctx.textAlign = 'center';
+        cols.forEach(col => ctx.fillText(col.label, col.x + col.w / 2, yPos + 18));
+        yPos += tableHeaderH;
+
+        validRows.forEach((item, i) => {
+          ctx.fillStyle = i % 2 === 0 ? '#f8fafc' : '#ffffff';
+          ctx.fillRect(35, yPos, 690, tableRowH);
+          ctx.strokeStyle = '#cbd5e1'; ctx.strokeRect(35, yPos, 690, tableRowH);
+          ctx.fillStyle = '#0f172a'; ctx.font = '11px JetBrains Mono, monospace';
+          ctx.fillText(String(item.row.run || item.idx + 1), 65, yPos + 16);
+          ctx.fillText(String(item.row.time || '-'), 130, yPos + 16);
+          ctx.fillText(String(item.row.memo || '-').slice(0, 18), 275, yPos + 16);
+          ctx.fillText(item.metrics.yield1 !== null ? item.metrics.yield1.toFixed(1) : '-', 440, yPos + 16);
+          ctx.fillText(item.metrics.conv !== null ? item.metrics.conv.toFixed(1) : '-', 550, yPos + 16);
+          ctx.fillText(item.metrics.sel1 !== null ? item.metrics.sel1.toFixed(1) : '-', 665, yPos + 16);
+          yPos += tableRowH;
+        });
+      },
+
+      downloadChartPng() {
+        const canvas = document.getElementById('reaction-chart-canvas');
+        if (!canvas) return;
+        const a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = `${(this.state.config.title || 'IS_Calc').replace(/[\\/:*?"<>|]/g, '_')}_report.png`;
+        a.click();
+        this.showToast('表・グラフ画像を保存しました');
+      },
+
+      // ==================== Word表プレビュー・コピー ====================
+      getTargetRowsForWord() {
+        const selected = this.state.rows.filter(r => r.selected);
+        if (selected.length > 0) return { rows: selected, isSubset: true };
+        const filled = this.state.rows.filter(r => r.memo || r.time || r.areaSub || r.areaProd1 || r.areaIs || r.massSub || r.massIs);
+        return { rows: filled, isSubset: false };
+      },
+
+      buildWordTableHtml() {
+        const c = this.state.config;
+        const { rows } = this.getTargetRowsForWord();
+        const thStyle = 'border:1px solid #334155; background:#f1f5f9; padding:6px 8px; font-weight:bold; text-align:center; font-size:11px;';
+        const tdStyle = 'border:1px solid #94a3b8; padding:5px 8px; text-align:right; font-size:11px;';
+        const tdCenter = 'border:1px solid #94a3b8; padding:5px 8px; text-align:center; font-size:11px;';
+
+        let html = `<h3 style="margin:0 0 6px 0; font-size:14px;">${this.escapeAttr(c.title || '実験データ')}</h3>`;
+        html += `<table style="border-collapse:collapse; width:100%; font-family:sans-serif;"><thead><tr>
+          <th style="${thStyle}">RUN</th><th style="${thStyle}">Time</th><th style="${thStyle}">条件メモ</th>
+          <th style="${thStyle}">AREA:${this.escapeAttr(c.subName || '基質')}</th>
+          <th style="${thStyle}">AREA:${this.escapeAttr(c.prod1Name || '反応物質1')}</th>
+          <th style="${thStyle}">AREA:${this.escapeAttr(c.isName || 'IS')}</th>
+          <th style="${thStyle}">Yield(%)</th><th style="${thStyle}">Conv(%)</th><th style="${thStyle}">Sel(%)</th>
+        </tr></thead><tbody>`;
+
+        rows.forEach(r => {
+          const m = calculateRowMetrics(r, c);
+          html += `<tr>
+            <td style="${tdCenter}">${this.escapeAttr(r.run)}</td>
+            <td style="${tdCenter}">${this.escapeAttr(r.time || '-')}</td>
+            <td style="${tdCenter}">${this.escapeAttr(r.memo || '-')}</td>
+            <td style="${tdStyle}">${this.escapeAttr(r.areaSub || '-')}</td>
+            <td style="${tdStyle}">${this.escapeAttr(r.areaProd1 || '-')}</td>
+            <td style="${tdStyle}">${this.escapeAttr(r.areaIs || '-')}</td>
+            <td style="${tdStyle}">${m.yield1 !== null ? m.yield1.toFixed(1) : '-'}</td>
+            <td style="${tdStyle}">${m.conv !== null ? m.conv.toFixed(1) : '-'}</td>
+            <td style="${tdStyle}">${m.sel1 !== null ? m.sel1.toFixed(1) : '-'}</td>
+          </tr>`;
+        });
+        html += '</tbody></table>';
+        return html;
+      },
+
+      openWordPreviewModal() {
+        const { rows, isSubset } = this.getTargetRowsForWord();
+        const note = document.getElementById('word-preview-note');
+        if (note) note.textContent = isSubset ? `チェックを入れた ${rows.length} 件のRUNをプレビュー中` : `入力済みの全 ${rows.length} 件のRUNをプレビュー中`;
+        const container = document.getElementById('word-preview-container');
+        if (container) container.innerHTML = rows.length ? this.buildWordTableHtml() : '<p class="text-xs text-slate-400 text-center py-6">表示するデータがありません。</p>';
+        document.getElementById('word-preview-modal')?.classList.remove('hidden');
+      },
+
+      closeWordPreviewModal() {
+        document.getElementById('word-preview-modal')?.classList.add('hidden');
+      },
+
+      copyWordHtmlTable() {
+        const container = document.getElementById('word-preview-container');
+        if (!container) return;
+        const range = document.createRange();
+        range.selectNodeContents(container);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.execCommand('copy');
+        sel.removeAllRanges();
+        this.showToast('Word貼り付け用の罫線表をコピーしました！');
+      },
+
+      copyWordTextTable() {
+        const c = this.state.config;
+        const { rows } = this.getTargetRowsForWord();
+        const lines = [['RUN', 'Time', '条件メモ', `AREA:${c.subName || '基質'}`, `AREA:${c.prod1Name || '反応物質1'}`, `AREA:${c.isName || 'IS'}`, 'Yield(%)', 'Conv(%)', 'Sel(%)'].join('\t')];
+        rows.forEach(r => {
+          const m = calculateRowMetrics(r, c);
+          lines.push([r.run, r.time, r.memo, r.areaSub, r.areaProd1, r.areaIs, m.yield1 !== null ? m.yield1.toFixed(1) : '-', m.conv !== null ? m.conv.toFixed(1) : '-', m.sel1 !== null ? m.sel1.toFixed(1) : '-'].join('\t'));
+        });
+        navigator.clipboard?.writeText(lines.join('\n')).catch(() => {});
+        this.showToast('テキスト表をコピーしました（Word/Googleドキュメント貼付用）');
+      },
+
+      // ==================== 保存 / 共有 選択モーダル ====================
+      openSaveShareModal(type) {
+        this.pendingSaveType = type;
+        const title = document.getElementById('save-share-title');
+        if (title) title.textContent = type === 'word' ? 'Word(.doc) の保存・共有' : 'HTMLシートの保存・共有';
+        document.getElementById('save-share-modal')?.classList.remove('hidden');
+      },
+
+      closeSaveShareModal() {
+        document.getElementById('save-share-modal')?.classList.add('hidden');
+      },
+
+      async executePendingAction(action) {
+        this.closeSaveShareModal();
+        const sanitize = (s) => String(s || '').replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '');
+        const safeTitle = sanitize(this.state.config.title || 'IS_Calc');
+
+        let content = '', mime = 'text/html;charset=utf-8', filename = '';
+        if (this.pendingSaveType === 'word') {
+          content = `<html><head><meta charset="utf-8"></head><body>${this.buildWordTableHtml()}</body></html>`;
+          mime = 'application/msword;charset=utf-8';
+          filename = `${safeTitle}_table.doc`;
+        } else {
+          const embeddedEl = document.getElementById('embedded-state');
+          if (embeddedEl) embeddedEl.textContent = JSON.stringify(this.state);
+          let saveNo = 1;
+          try {
+            saveNo = (parseInt(localStorage.getItem(SAVE_COUNTER_KEY) || '0', 10) || 0) + 1;
+            localStorage.setItem(SAVE_COUNTER_KEY, String(saveNo));
+          } catch (e) {}
+          content = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+          filename = `${safeTitle}_No${String(saveNo).padStart(2, '0')}.html`;
+        }
+
+        if (action === 'share') {
+          const file = new File([content], filename, { type: mime.split(';')[0] });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try { await navigator.share({ files: [file], title: filename }); return; } catch (e) {}
+          }
+          if (navigator.share) {
+            try { await navigator.share({ title: filename, text: `${this.state.config.title || 'IS-Calc'} データ` }); return; } catch (e) {}
+          }
+          this.showToast('この環境では共有メニューが開けないため、保存またはコピーをお使いください');
+          return;
+        }
+
+        // 端末にダウンロード保存（content:// 環境向け data URI フォールバック付き）
+        try {
+          const a = document.createElement('a');
+          a.href = `data:${mime},${encodeURIComponent(content)}`;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          this.showToast(`保存しました: ${filename}`);
+        } catch (e) {
+          this.showToast('保存に失敗しました');
+        }
+      },
+
+      // ==================== 写真・カメラ撮影 OCR ====================
+      openPhotoModal() {
+        document.getElementById('photo-modal')?.classList.remove('hidden');
+        const sel = document.getElementById('photo-target-row');
+        if (sel) {
+          sel.innerHTML = '';
+          this.state.rows.forEach((r, idx) => {
+            const opt = document.createElement('option');
+            opt.value = String(idx);
+            opt.textContent = `RUN ${r.run || idx + 1}${r.memo ? ' - ' + r.memo : ''}`;
+            sel.appendChild(opt);
+          });
+          const firstEmpty = this.state.rows.findIndex(r => !r.areaSub && !r.areaProd1 && !r.areaIs);
+          if (firstEmpty >= 0) sel.value = String(firstEmpty);
+        }
+        const c = this.state.config;
+        const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+        setTxt('res-label-sub', c.subName || '基質'); setTxt('res-rt-hint-sub', c.subRt !== '' ? `RT:${c.subRt}` : 'RT未設定');
+        setTxt('res-label-prod1', c.prod1Name || '反応物質1'); setTxt('res-rt-hint-prod1', c.prod1Rt !== '' ? `RT:${c.prod1Rt}` : 'RT未設定');
+        setTxt('res-label-prod2', c.prod2Name || '反応物質2'); setTxt('res-rt-hint-prod2', c.prod2Rt !== '' ? `RT:${c.prod2Rt}` : 'RT未設定');
+        setTxt('res-label-prod3', c.prod3Name || '反応物質3'); setTxt('res-rt-hint-prod3', c.prod3Rt !== '' ? `RT:${c.prod3Rt}` : 'RT未設定');
+        setTxt('res-label-is', c.isName || 'IS'); setTxt('res-rt-hint-is', c.isRt !== '' ? `RT:${c.isRt}` : 'RT未設定');
+      },
+
+      closePhotoModal() {
+        document.getElementById('photo-modal')?.classList.add('hidden');
+      },
+
+      handlePhotoFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          this.rawPhotoDataUrl = ev.target.result;
+          this.photoRotationDeg = 0;
+          this.cropRect = null;
+          document.getElementById('photo-rotate-bar')?.classList.remove('hidden');
+          document.getElementById('btn-clear-crop')?.classList.add('hidden');
+          this.processCurrentPhoto();
+        };
+        reader.readAsDataURL(file);
+      },
+
+      rotateAndReanalyze(deltaDeg) {
+        if (!this.rawPhotoDataUrl) return;
+        this.photoRotationDeg = (this.photoRotationDeg + deltaDeg + 360) % 360;
+        this.cropRect = null;
+        document.getElementById('btn-clear-crop')?.classList.add('hidden');
+        this.processCurrentPhoto();
+      },
+
+      clearCropSelection() {
+        this.cropRect = null;
+        document.getElementById('btn-clear-crop')?.classList.add('hidden');
+        document.getElementById('photo-cropped-preview-wrap')?.classList.add('hidden');
+        this.drawCropPreview();
+      },
+
+      initCropCanvasEvents() {
+        const canvas = document.getElementById('photo-crop-canvas');
+        if (!canvas) return;
+        const getCoords = (cx, cy) => {
+          const rect = canvas.getBoundingClientRect();
+          return {
+            x: Math.max(0, Math.min(canvas.width, (cx - rect.left) * (canvas.width / rect.width))),
+            y: Math.max(0, Math.min(canvas.height, (cy - rect.top) * (canvas.height / rect.height)))
+          };
+        };
+        const onStart = (cx, cy) => {
+          if (!this.processedPhotoCanvas) return;
+          this.isDraggingCrop = true;
+          this.cropStartPt = getCoords(cx, cy);
+          this.cropRect = { x: this.cropStartPt.x, y: this.cropStartPt.y, w: 0, h: 0 };
+          this.drawCropPreview();
+        };
+        const onMove = (cx, cy) => {
+          if (!this.isDraggingCrop || !this.cropStartPt) return;
+          const pt = getCoords(cx, cy);
+          this.cropRect = { x: Math.min(this.cropStartPt.x, pt.x), y: Math.min(this.cropStartPt.y, pt.y), w: Math.abs(pt.x - this.cropStartPt.x), h: Math.abs(pt.y - this.cropStartPt.y) };
+          this.drawCropPreview();
+        };
+        const onEnd = () => {
+          if (!this.isDraggingCrop) return;
+          this.isDraggingCrop = false;
+          if (this.cropRect && this.cropRect.w >= 15 && this.cropRect.h >= 15) {
+            document.getElementById('btn-clear-crop')?.classList.remove('hidden');
+            this.runOcrOnCurrentSelection();
+          } else {
+            this.cropRect = null;
+            this.drawCropPreview();
+          }
+        };
+        canvas.addEventListener('mousedown', (e) => { e.preventDefault(); onStart(e.clientX, e.clientY); });
+        window.addEventListener('mousemove', (e) => { if (this.isDraggingCrop) onMove(e.clientX, e.clientY); });
+        window.addEventListener('mouseup', () => { if (this.isDraggingCrop) onEnd(); });
+        canvas.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { e.preventDefault(); onStart(e.touches[0].clientX, e.touches[0].clientY); } }, { passive: false });
+        canvas.addEventListener('touchmove', (e) => { if (this.isDraggingCrop && e.touches.length === 1) { e.preventDefault(); onMove(e.touches[0].clientX, e.touches[0].clientY); } }, { passive: false });
+        canvas.addEventListener('touchend', () => { if (this.isDraggingCrop) onEnd(); });
+      },
+
+      drawCropPreview() {
+        const displayCanvas = document.getElementById('photo-crop-canvas');
+        const srcCanvas = this.processedPhotoCanvas;
+        if (!displayCanvas || !srcCanvas) return;
+        displayCanvas.width = srcCanvas.width; displayCanvas.height = srcCanvas.height;
+        const ctx = displayCanvas.getContext('2d');
+        ctx.drawImage(srcCanvas, 0, 0);
+        if (this.cropRect && this.cropRect.w > 2 && this.cropRect.h > 2) {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+          ctx.fillRect(0, 0, displayCanvas.width, this.cropRect.y);
+          ctx.fillRect(0, this.cropRect.y + this.cropRect.h, displayCanvas.width, displayCanvas.height - (this.cropRect.y + this.cropRect.h));
+          ctx.fillRect(0, this.cropRect.y, this.cropRect.x, this.cropRect.h);
+          ctx.fillRect(this.cropRect.x + this.cropRect.w, this.cropRect.y, displayCanvas.width - (this.cropRect.x + this.cropRect.w), this.cropRect.h);
+          ctx.strokeStyle = '#ef4444'; ctx.lineWidth = Math.max(3, Math.round(displayCanvas.width / 250));
+          ctx.strokeRect(this.cropRect.x, this.cropRect.y, this.cropRect.w, this.cropRect.h);
+        }
+      },
+
+      processCurrentPhoto() {
+        if (!this.rawPhotoDataUrl) return;
+        const tempImg = new Image();
+        tempImg.onload = () => {
+          const deg = this.photoRotationDeg;
+          const isSwapped = (deg === 90 || deg === 270);
+          let targetW = isSwapped ? tempImg.height : tempImg.width;
+          let targetH = isSwapped ? tempImg.width : tempImg.height;
+          const maxDim = 1600;
+          if (targetW > maxDim || targetH > maxDim) {
+            if (targetW > targetH) { targetH = Math.round((targetH * maxDim) / targetW); targetW = maxDim; }
+            else { targetW = Math.round((targetW * maxDim) / targetH); targetH = maxDim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW; canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, targetW, targetH);
+          ctx.save(); ctx.translate(targetW / 2, targetH / 2); ctx.rotate((deg * Math.PI) / 180);
+          const drawW = isSwapped ? targetH : targetW;
+          const drawH = isSwapped ? targetW : targetH;
+          ctx.drawImage(tempImg, -drawW / 2, -drawH / 2, drawW, drawH);
+          ctx.restore();
+          this.processedPhotoCanvas = canvas;
+          document.getElementById('photo-crop-canvas')?.classList.remove('hidden');
+          document.getElementById('photo-crop-hint')?.classList.remove('hidden');
+          document.getElementById('photo-upload-placeholder')?.classList.add('hidden');
+          this.drawCropPreview();
+        };
+        tempImg.src = this.rawPhotoDataUrl;
+      },
+
+      async runOcrOnCurrentSelection() {
+        const srcCanvas = this.processedPhotoCanvas;
+        if (!srcCanvas || !this.cropRect) return;
+        const scale = 2.0, pad = 24;
+        const cw = Math.round(this.cropRect.w), ch = Math.round(this.cropRect.h);
+        const outW = Math.round(cw * scale) + pad * 2, outH = Math.round(ch * scale) + pad * 2;
+        const cropCanvas = document.createElement('canvas');
+        cropCanvas.width = outW; cropCanvas.height = outH;
+        const cctx = cropCanvas.getContext('2d');
+        cctx.fillStyle = '#ffffff'; cctx.fillRect(0, 0, outW, outH);
+        cctx.drawImage(srcCanvas, Math.round(this.cropRect.x), Math.round(this.cropRect.y), cw, ch, pad, pad, Math.round(cw * scale), Math.round(ch * scale));
+        const dataUrl = cropCanvas.toDataURL('image/png');
+        const prevImg = document.getElementById('photo-cropped-preview-img');
+        if (prevImg) { prevImg.src = dataUrl; document.getElementById('photo-cropped-preview-wrap')?.classList.remove('hidden'); }
+
+        const currentJobId = ++this.ocrJobId;
+        const loading = document.getElementById('photo-loading');
+        const errorBox = document.getElementById('photo-error-box');
+        loading?.classList.remove('hidden'); errorBox?.classList.add('hidden');
+        try {
+          const ocrResult = await Tesseract.recognize(dataUrl, 'eng');
+          if (currentJobId !== this.ocrJobId) return;
+          const lines = String(ocrResult?.data?.text || '').split(/\r?\n/);
+          const found = [];
+          lines.forEach((line) => {
+            if (/TOTAL|PKNO|TIME|AREA|HEIGHT/i.test(line)) return;
+            const cleaned = line.replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1');
+            const tokens = cleaned.match(/\d+(?:\.\d+)?/g);
+            if (!tokens || tokens.length < 2) return;
+            const timeIdx = tokens.findIndex(t => /^\d{1,3}\.\d{1,4}$/.test(t));
+            if (timeIdx < 0) return;
+            const after = tokens.slice(timeIdx + 1).filter(t => !t.includes('.'));
+            if (after.length === 0) return;
+            found.push({ pkno: found.length + 1, time: parseFloat(tokens[timeIdx]), area: parseFloat(after[0]) });
+          });
+          if (found.length === 0) {
+            errorBox?.classList.remove('hidden');
+            return;
+          }
+          this.detectedPeaks = found;
+          this.renderDetectedPeaksTable();
+          this.rematchDetectedPeaks();
+          document.getElementById('photo-result-box')?.classList.remove('hidden');
+          this.showToast(`${found.length}件のピークを読み取りました`);
+        } catch (err) {
+          errorBox?.classList.remove('hidden');
+        } finally {
+          if (currentJobId === this.ocrJobId) loading?.classList.add('hidden');
+        }
+      },
+
+      parseFallbackReportText() {
+        const raw = document.getElementById('photo-fallback-text')?.value || '';
+        const peaks = [];
+        raw.split(/\r?\n/).forEach((line, idx) => {
+          const nums = line.trim().match(/[-+]?\d*\.?\d+/g);
+          if (nums && nums.length >= 2) {
+            if (nums.length >= 3) peaks.push({ pkno: parseInt(nums[0], 10), time: parseFloat(nums[1]), area: parseFloat(nums[2]) });
+            else peaks.push({ pkno: idx + 1, time: parseFloat(nums[0]), area: parseFloat(nums[1]) });
+          }
+        });
+        if (!peaks.length) return this.showToast('数値行が見つかりませんでした');
+        this.detectedPeaks = peaks;
+        this.renderDetectedPeaksTable();
+        this.rematchDetectedPeaks();
+        document.getElementById('photo-result-box')?.classList.remove('hidden');
+      },
+
+      renderDetectedPeaksTable() {
+        const tbody = document.getElementById('photo-all-peaks-tbody');
+        const countEl = document.getElementById('photo-peak-count');
+        if (countEl) countEl.textContent = `${this.detectedPeaks.length}件`;
+        if (!tbody) return;
+        tbody.innerHTML = '';
+        this.detectedPeaks.forEach((p, idx) => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="px-2 py-1 text-slate-600">${p.pkno ?? idx + 1}</td>
+            <td class="px-1 py-0.5"><input type="number" step="any" value="${p.time}" onchange="app.editDetectedPeak(${idx},'time',this.value)" class="w-16 font-mono font-semibold border border-transparent hover:border-slate-300 rounded px-1"></td>
+            <td class="px-1 py-0.5 text-right"><input type="number" step="any" value="${p.area}" onchange="app.editDetectedPeak(${idx},'area',this.value)" class="w-24 text-right font-mono border border-transparent hover:border-slate-300 rounded px-1"></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      },
+
+      editDetectedPeak(idx, field, val) {
+        const num = parseFloat(val);
+        if (!isNaN(num)) {
+          this.detectedPeaks[idx][field] = num;
+          this.rematchDetectedPeaks();
+        }
+      },
+
+      rematchDetectedPeaks() {
+        const tol = parseFloat(document.getElementById('photo-rt-tol')?.value) || 0.20;
+        const c = this.state.config;
+        [
+          { key: 'sub', rt: parseFloat(c.subRt) }, { key: 'prod1', rt: parseFloat(c.prod1Rt) },
+          { key: 'prod2', rt: parseFloat(c.prod2Rt) }, { key: 'prod3', rt: parseFloat(c.prod3Rt) },
+          { key: 'is', rt: parseFloat(c.isRt) }
+        ].forEach(t => {
+          const sel = document.getElementById(`res-select-${t.key}`);
+          const areaInput = document.getElementById(`res-area-${t.key}`);
+          if (!sel || !areaInput) return;
+          sel.innerHTML = '<option value="">-- 未選択 --</option>';
+          this.detectedPeaks.forEach((p, idx) => {
+            const opt = document.createElement('option');
+            opt.value = String(idx);
+            opt.textContent = `PK${p.pkno ?? idx + 1} | RT ${Number(p.time).toFixed(3)} (${p.area})`;
+            sel.appendChild(opt);
+          });
+          let bestIdx = -1, bestDiff = Infinity;
+          if (!isNaN(t.rt)) {
+            this.detectedPeaks.forEach((p, idx) => {
+              const diff = Math.abs(parseFloat(p.time) - t.rt);
+              if (diff <= tol && diff < bestDiff) { bestDiff = diff; bestIdx = idx; }
+            });
+          }
+          sel.value = bestIdx >= 0 ? String(bestIdx) : '';
+          areaInput.value = bestIdx >= 0 ? this.detectedPeaks[bestIdx].area : '';
+        });
+      },
+
+      onPeakSelectChange(targetKey, idxStr) {
+        const areaInput = document.getElementById(`res-area-${targetKey}`);
+        if (areaInput) areaInput.value = idxStr === '' ? '' : (this.detectedPeaks[Number(idxStr)]?.area ?? '');
+      },
+
+      applyPhotoAreasToSheet() {
+        const rIdx = parseInt(document.getElementById('photo-target-row').value, 10);
+        if (isNaN(rIdx) || !this.state.rows[rIdx]) return;
+        const aSub = document.getElementById('res-area-sub').value;
+        const aProd1 = document.getElementById('res-area-prod1').value;
+        const aProd2 = document.getElementById('res-area-prod2').value;
+        const aProd3 = document.getElementById('res-area-prod3').value;
+        const aIs = document.getElementById('res-area-is').value;
+        if (aSub !== '') this.state.rows[rIdx].areaSub = aSub;
+        if (aProd1 !== '') this.state.rows[rIdx].areaProd1 = aProd1;
+        if (aProd2 !== '') { this.state.rows[rIdx].areaProd2 = aProd2; this.state.ui.showByprods = true; }
+        if (aProd3 !== '') { this.state.rows[rIdx].areaProd3 = aProd3; this.state.ui.showByprods = true; }
+        if (aIs !== '') this.state.rows[rIdx].areaIs = aIs;
+        this.state.rows[rIdx].updatedAt = formatNowTimestamp();
+        this.saveState();
+        this.applyColumnVisibility();
+        this.renderSheet();
+        this.closePhotoModal();
+        this.showToast(`RUN ${this.state.rows[rIdx].run || rIdx + 1} に面積を反映しました`);
+      },
+
+      copyTsvForExcel() {
+        const c = this.state.config;
+        const lines = [['RUN', 'Time', '条件メモ', `AREA:${c.subName || '基質'}`, `AREA:${c.prod1Name || '反応物質1'}`, `AREA:${c.isName || 'IS'}`, `mass:${c.subName || '基質'}(mg)`, `mass:${c.isName || 'IS'}(mg)`, 'Yield(%)', 'Conv(%)', 'Sel(%)'].join('\t')];
+        this.state.rows.filter(r => r.memo || r.time || r.areaSub || r.areaProd1 || r.areaIs || r.massSub || r.massIs).forEach(r => {
+          const m = calculateRowMetrics(r, c);
+          lines.push([r.run, r.time, r.memo, r.areaSub, r.areaProd1, r.areaIs, r.massSub, r.massIs, m.yield1 !== null ? m.yield1.toFixed(2) : '', m.conv !== null ? m.conv.toFixed(2) : '', m.sel1 !== null ? m.sel1.toFixed(2) : ''].join('\t'));
+        });
+        navigator.clipboard?.writeText(lines.join('\n')).catch(() => {});
+        this.showToast('Excel用データをコピーしました');
+      },
+
+      showToast(msg) {
+        const toast = document.getElementById('toast');
+        if (!toast) return;
+        toast.textContent = msg;
+        toast.classList.remove('hidden');
+        clearTimeout(this._toastTimer);
+        this._toastTimer = setTimeout(() => toast.classList.add('hidden'), 2800);
+      }
+    };
+
+    window.addEventListener('DOMContentLoaded', () => app.init());
+  </script>
+</body>
+</html>
