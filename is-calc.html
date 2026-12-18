@@ -124,6 +124,7 @@
         <button onclick="app.openSaveShareModal('html')" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition flex items-center gap-1 shadow-xs whitespace-nowrap">
           <span>☁️ 保存 / 共有</span>
         </button>
+        <span id="save-status" class="text-[11px] font-semibold text-slate-500 whitespace-nowrap">保存状態: 未確認</span>
       </div>
     </div>
 
@@ -862,6 +863,7 @@
         this.renderSheet();
         this.renderCalibTable();
         this.recalcCalibration();
+        { const el=document.getElementById('save-status'); const has=!!localStorage.getItem(STORAGE_KEY); if(el){ el.textContent=has?'✓ 保存データを復元済み':'保存データなし'; el.className=has?'text-[11px] font-bold text-emerald-600 whitespace-nowrap':'text-[11px] font-semibold text-slate-500 whitespace-nowrap'; } }
         this.bindGlobalEvents();
         this.initCropCanvasEvents();
       },
@@ -922,12 +924,18 @@
         if (this.pages[this.activePageIdx]) {
           this.pages[this.activePageIdx] = this.state;
         }
+        const el = document.getElementById('save-status');
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({
-            pages: this.pages,
-            activePageIdx: this.activePageIdx
-          }));
-        } catch (e) {}
+          const payload = JSON.stringify({ pages: this.pages, activePageIdx: this.activePageIdx, savedAt: new Date().toISOString() });
+          localStorage.setItem(STORAGE_KEY, payload);
+          const ok = localStorage.getItem(STORAGE_KEY) === payload;
+          if (el) {
+            el.textContent = ok ? `✓ 保存済み ${new Date().toLocaleTimeString('ja-JP')}` : '✗ 保存確認失敗';
+            el.className = ok ? 'text-[11px] font-bold text-emerald-600 whitespace-nowrap' : 'text-[11px] font-bold text-rose-600 whitespace-nowrap';
+          }
+        } catch (e) {
+          if (el) { el.textContent = '✗ 保存失敗'; el.className = 'text-[11px] font-bold text-rose-600 whitespace-nowrap'; }
+        }
       },
 
       // ==================== 反応ページ（タブ）管理 ====================
