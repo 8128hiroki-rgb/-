@@ -1740,6 +1740,7 @@
         this.saveState();
         this.applyColumnVisibility();
         this.renderSheet();
+        if (ta) ta.value = '';
         this.closeCommandModal();
 
         const parts = [];
