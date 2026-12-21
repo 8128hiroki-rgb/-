@@ -64,6 +64,7 @@
       border-radius: 4px;
     }
   </style>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -119,6 +120,10 @@
 
         <button onclick="app.copyTsvForExcel()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition flex items-center gap-1 shadow-xs whitespace-nowrap">
           <span>📋 Excelコピー</span>
+        </button>
+
+        <button onclick="app.downloadXlsx()" class="px-2.5 py-1.5 rounded-lg bg-green-700 hover:bg-green-800 text-white text-xs font-semibold transition flex items-center gap-1 shadow-xs whitespace-nowrap">
+          <span>⬇️ Excel保存</span>
         </button>
 
         <button onclick="app.openSaveShareModal('html')" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition flex items-center gap-1 shadow-xs whitespace-nowrap">
@@ -2441,6 +2446,44 @@
         this.renderSheet();
         this.closePhotoModal();
         this.showToast(`RUN ${this.state.rows[rIdx].run || rIdx + 1} に面積を反映しました`);
+      },
+
+
+      downloadXlsx() {
+        if (typeof XLSX === 'undefined') {
+          return this.showToast('Excelライブラリを読み込めませんでした。ネット接続を確認してください');
+        }
+        const wb = XLSX.utils.book_new();
+        this.pages[this.activePageIdx] = this.state;
+        this.pages.forEach((page, pageIdx) => {
+          const c = page.config;
+          const sub = c.subName || '基質';
+          const p1 = c.prod1Name || '反応物質1';
+          const isName = c.isName || 'Biphenyl';
+          const aoa = [[sub, p1, isName, `AREA:${sub}`, `AREA:${p1}`, `AREA:${isName}`, `mass:${sub}`, `mass:${p1}`, `mass:${isName}`, 'yield', 'conv', sub, p1, isName]];
+          const rows = (page.rows || []).filter(r => [r.areaSub, r.areaProd1, r.areaIs, r.massSub, r.massIs].some(v => v !== '' && v !== null && v !== undefined));
+          const outRows = rows.length > 0 ? rows : [{}];
+          outRows.forEach((r, i) => {
+            const n = i + 2;
+            const num = (v) => (v === '' || v === null || v === undefined || isNaN(Number(v))) ? null : Number(v);
+            aoa.push([
+              num(c.subMw), num(c.prod1Mw), num(c.isMw),
+              num(r.areaSub), num(r.areaProd1), num(r.areaIs),
+              num(r.massSub), null, num(r.massIs),
+              { f: `IFERROR(M${n}/(G${n}/A${n})*100,"")` },
+              { f: `IFERROR((G${n}/A${n}-L${n})/(G${n}/A${n}),"")` },
+              { f: `IFERROR((1/${Number(c.subSlope) || 1})*D${n}/F${n}*N${n},"")` },
+              { f: `IFERROR((1/${Number(c.prod1Slope) || 1})*E${n}/F${n}*N${n},"")` },
+              { f: `IFERROR(I${n}/C${n},"")` }
+            ]);
+          });
+          const ws = XLSX.utils.aoa_to_sheet(aoa);
+          const sheetName = String(c.title || `反応${pageIdx + 1}`).replace(/[\\/:*?\[\]]/g, '_').slice(0, 31) || `反応${pageIdx + 1}`;
+          XLSX.utils.book_append_sheet(wb, ws, sheetName);
+        });
+        const filename = `${String(this.state.config.title || 'IS_Calc').replace(/[\\/:*?"<>|]/g, '_')}.xlsx`;
+        XLSX.writeFile(wb, filename);
+        this.showToast('Excelファイルを保存しました');
       },
 
       copyTsvForExcel() {
