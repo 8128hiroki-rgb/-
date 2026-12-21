@@ -2455,31 +2455,77 @@
         }
         const wb = XLSX.utils.book_new();
         this.pages[this.activePageIdx] = this.state;
+        const num = (v) => (v === '' || v === null || v === undefined || isNaN(Number(v))) ? null : Number(v);
+        const usedNames = new Set();
+        const sheetName = (raw, fallback) => {
+          let name = String(raw || fallback).replace(/[\\/:*?\[\]]/g, '_').slice(0, 31) || fallback;
+          let base = name, i = 2;
+          while (usedNames.has(name)) { name = `${base.slice(0, 28)}_${i++}`; }
+          usedNames.add(name);
+          return name;
+        };
         this.pages.forEach((page, pageIdx) => {
           const c = page.config;
           const sub = c.subName || '基質';
           const p1 = c.prod1Name || '反応物質1';
+          const p2 = c.prod2Name || '副生成物1';
+          const p3 = c.prod3Name || '副生成物2';
           const isName = c.isName || 'Biphenyl';
-          const aoa = [[sub, p1, isName, `AREA:${sub}`, `AREA:${p1}`, `AREA:${isName}`, `mass:${sub}`, `mass:${p1}`, `mass:${isName}`, 'yield', 'conv', sub, p1, isName]];
-          const rows = (page.rows || []).filter(r => [r.areaSub, r.areaProd1, r.areaIs, r.massSub, r.massIs].some(v => v !== '' && v !== null && v !== undefined));
+          const title = c.title || `反応${pageIdx + 1}`;
+          // --- Reaction sheet: config block + RUN table with formulas ---
+          const aoa = [];
+          aoa.push(['反応名', title, 'GC', c.gcName || '', 'プログラム', c.gcProgram || '']);
+          aoa.push(['成分', '名前', 'MW', 'slope(a)', 'RT(min)']);
+          aoa.push(['基質', sub, num(c.subMw), num(c.subSlope), num(c.subRt)]);
+          aoa.push(['生成物1', p1, num(c.prod1Mw), num(c.prod1Slope), num(c.prod1Rt)]);
+          aoa.push(['副生成物1', p2, num(c.prod2Mw), num(c.prod2Slope), num(c.prod2Rt)]);
+          aoa.push(['副生成物2', p3, num(c.prod3Mw), num(c.prod3Slope), num(c.prod3Rt)]);
+          aoa.push(['内部標準', isName, num(c.isMw), null, num(c.isRt)]);
+          aoa.push([]);
+          aoa.push(['RUN', 'Time', 'メモ', `AREA:${sub}`, `AREA:${p1}`, `AREA:${p2}`, `AREA:${p3}`, `AREA:${isName}`, `mass:${sub}(mg)`, `mass:${isName}(mg)`, 'Conv(%)', 'Yield1(%)', 'Yield2(%)', 'Yield3(%)', 'Sel1(%)', `残存${sub}(mmol)`, `${p1}(mmol)`, `${p2}(mmol)`, `${p3}(mmol)`, `${isName}(mmol)`]);
+          const headerRow = aoa.length; // 1-based row of header
+          const rows = (page.rows || []).filter(r => [r.areaSub, r.areaProd1, r.areaProd2, r.areaProd3, r.areaIs, r.massSub, r.massIs, r.memo, r.time].some(v => v !== '' && v !== null && v !== undefined));
           const outRows = rows.length > 0 ? rows : [{}];
           outRows.forEach((r, i) => {
-            const n = i + 2;
-            const num = (v) => (v === '' || v === null || v === undefined || isNaN(Number(v))) ? null : Number(v);
+            const n = headerRow + 1 + i;
             aoa.push([
-              num(c.subMw), num(c.prod1Mw), num(c.isMw),
-              num(r.areaSub), num(r.areaProd1), num(r.areaIs),
-              num(r.massSub), null, num(r.massIs),
-              { f: `IFERROR(M${n}/(G${n}/A${n})*100,"")` },
-              { f: `IFERROR((G${n}/A${n}-L${n})/(G${n}/A${n}),"")` },
-              { f: `IFERROR((1/${Number(c.subSlope) || 1})*D${n}/F${n}*N${n},"")` },
-              { f: `IFERROR((1/${Number(c.prod1Slope) || 1})*E${n}/F${n}*N${n},"")` },
-              { f: `IFERROR(I${n}/C${n},"")` }
+              r.run || '', r.time || '', r.memo || '',
+              num(r.areaSub), num(r.areaProd1), num(r.areaProd2), num(r.areaProd3), num(r.areaIs),
+              num(r.massSub), num(r.massIs),
+              { f: `IFERROR((1-P${n}/(I${n}/$C$3))*100,"")` },
+              { f: `IFERROR(Q${n}/(I${n}/$C$3)*100,"")` },
+              { f: `IFERROR(R${n}/(I${n}/$C$3)*100,"")` },
+              { f: `IFERROR(S${n}/(I${n}/$C$3)*100,"")` },
+              { f: `IFERROR(L${n}/K${n}*100,"")` },
+              { f: `IFERROR(D${n}/H${n}*T${n}/$D$3,"")` },
+              { f: `IFERROR(E${n}/H${n}*T${n}/$D$4,"")` },
+              { f: `IFERROR(F${n}/H${n}*T${n}/$D$5,"")` },
+              { f: `IFERROR(G${n}/H${n}*T${n}/$D$6,"")` },
+              { f: `IFERROR(J${n}/$C$7,"")` }
             ]);
           });
           const ws = XLSX.utils.aoa_to_sheet(aoa);
-          const sheetName = String(c.title || `反応${pageIdx + 1}`).replace(/[\\/:*?\[\]]/g, '_').slice(0, 31) || `反応${pageIdx + 1}`;
-          XLSX.utils.book_append_sheet(wb, ws, sheetName);
+          ws['!cols'] = [{wch:10},{wch:10},{wch:24},{wch:14},{wch:14},{wch:14},{wch:14},{wch:14},{wch:14},{wch:14},{wch:10},{wch:10},{wch:10},{wch:10},{wch:10},{wch:14},{wch:14},{wch:14},{wch:14},{wch:14}];
+          XLSX.utils.book_append_sheet(wb, ws, sheetName(title, `反応${pageIdx + 1}`));
+          // --- Calibration sheet ---
+          const calib = (page.calibRows || []).filter(r => [r.massI, r.massIs, r.areaI, r.areaIs].some(v => v !== '' && v !== null && v !== undefined));
+          if (calib.length > 0) {
+            const ca = [['検量線', title], ['対象MW', num(c.prod1Mw), '内部標準MW', num(c.isMw)], [], ['mass_i(mg)', 'mass_is(mg)', 'area_i', 'area_is', 'モル比', '面積比']];
+            calib.forEach((r, i) => {
+              const n = 5 + i;
+              ca.push([num(r.massI), num(r.massIs), num(r.areaI), num(r.areaIs),
+                { f: `IFERROR((A${n}/$B$2)/(B${n}/$D$2),"")` },
+                { f: `IFERROR(C${n}/D${n},"")` }]);
+            });
+            const last = 4 + calib.length;
+            ca.push([]);
+            ca.push(['傾き(slope)', { f: `IFERROR(SLOPE(F5:F${last},E5:E${last}),"")` }]);
+            ca.push(['切片', { f: `IFERROR(INTERCEPT(F5:F${last},E5:E${last}),"")` }]);
+            ca.push(['R2', { f: `IFERROR(RSQ(F5:F${last},E5:E${last}),"")` }]);
+            const cws = XLSX.utils.aoa_to_sheet(ca);
+            cws['!cols'] = [{wch:14},{wch:14},{wch:14},{wch:14},{wch:12},{wch:12}];
+            XLSX.utils.book_append_sheet(wb, cws, sheetName(`${title}_検量線`, `検量線${pageIdx + 1}`));
+          }
         });
         const filename = `${String(this.state.config.title || 'IS_Calc').replace(/[\\/:*?"<>|]/g, '_')}.xlsx`;
         XLSX.writeFile(wb, filename);
