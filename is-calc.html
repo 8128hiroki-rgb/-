@@ -2492,16 +2492,16 @@
               r.run || '', r.time || '', r.memo || '',
               num(r.areaSub), num(r.areaProd1), num(r.areaProd2), num(r.areaProd3), num(r.areaIs),
               num(r.massSub), num(r.massIs),
-              { f: `IFERROR((1-P${n}/(I${n}/$C$3))*100,"")` },
-              { f: `IFERROR(Q${n}/(I${n}/$C$3)*100,"")` },
-              { f: `IFERROR(R${n}/(I${n}/$C$3)*100,"")` },
-              { f: `IFERROR(S${n}/(I${n}/$C$3)*100,"")` },
-              { f: `IFERROR(L${n}/K${n}*100,"")` },
-              { f: `IFERROR(D${n}/H${n}*T${n}/$D$3,"")` },
-              { f: `IFERROR(E${n}/H${n}*T${n}/$D$4,"")` },
-              { f: `IFERROR(F${n}/H${n}*T${n}/$D$5,"")` },
-              { f: `IFERROR(G${n}/H${n}*T${n}/$D$6,"")` },
-              { f: `IFERROR(J${n}/$C$7,"")` }
+              { f: `IFERROR((1-P${n}/(I${n}/$C$3))*100,"")`, v: (()=>{const m=calculateRowMetrics(r,c); return m.conv===null?undefined:m.conv;})() },
+              { f: `IFERROR(Q${n}/(I${n}/$C$3)*100,"")`, v: (()=>{const m=calculateRowMetrics(r,c); return m.yield1===null?undefined:m.yield1;})() },
+              { f: `IFERROR(R${n}/(I${n}/$C$3)*100,"")`, v: (()=>{const m=calculateRowMetrics(r,c); return m.yield2===null?undefined:m.yield2;})() },
+              { f: `IFERROR(S${n}/(I${n}/$C$3)*100,"")`, v: (()=>{const m=calculateRowMetrics(r,c); return m.yield3===null?undefined:m.yield3;})() },
+              { f: `IFERROR(L${n}/K${n}*100,"")`, v: (()=>{const m=calculateRowMetrics(r,c); return m.sel1===null?undefined:m.sel1;})() },
+              { f: `IFERROR(D${n}/H${n}*T${n}/$D$3,"")`, v: (()=>{const m=calculateRowMetrics(r,c); return m.nSub===null?undefined:m.nSub;})() },
+              { f: `IFERROR(E${n}/H${n}*T${n}/$D$4,"")`, v: (()=>{const m=calculateRowMetrics(r,c); return m.nProd1===null?undefined:m.nProd1;})() },
+              { f: `IFERROR(F${n}/H${n}*T${n}/$D$5,"")`, v: (()=>{const m=calculateRowMetrics(r,c); return m.nProd2===null?undefined:m.nProd2;})() },
+              { f: `IFERROR(G${n}/H${n}*T${n}/$D$6,"")`, v: (()=>{const m=calculateRowMetrics(r,c); return m.nProd3===null?undefined:m.nProd3;})() },
+              { f: `IFERROR(J${n}/$C$7,"")`, v: (()=>{const m=calculateRowMetrics(r,c); return m.nIs===null?undefined:m.nIs;})() }
             ]);
           });
           const ws = XLSX.utils.aoa_to_sheet(aoa);
@@ -2511,17 +2511,28 @@
           const calib = (page.calibRows || []).filter(r => [r.massI, r.massIs, r.areaI, r.areaIs].some(v => v !== '' && v !== null && v !== undefined));
           if (calib.length > 0) {
             const ca = [['検量線', title], ['対象MW', num(c.prod1Mw), '内部標準MW', num(c.isMw)], [], ['mass_i(mg)', 'mass_is(mg)', 'area_i', 'area_is', 'モル比', '面積比']];
+            const xs = [], ys = [];
             calib.forEach((r, i) => {
               const n = 5 + i;
+              const x = (num(r.massI) && num(r.massIs) && num(c.prod1Mw) && num(c.isMw)) ? (r.massI / c.prod1Mw) / (r.massIs / c.isMw) : undefined;
+              const y = (num(r.areaI) !== null && num(r.areaIs)) ? r.areaI / r.areaIs : undefined;
+              if (x !== undefined && y !== undefined) { xs.push(x); ys.push(y); }
               ca.push([num(r.massI), num(r.massIs), num(r.areaI), num(r.areaIs),
-                { f: `IFERROR((A${n}/$B$2)/(B${n}/$D$2),"")` },
-                { f: `IFERROR(C${n}/D${n},"")` }]);
+                { f: `IFERROR((A${n}/$B$2)/(B${n}/$D$2),"")`, v: x },
+                { f: `IFERROR(C${n}/D${n},"")`, v: y }]);
             });
             const last = 4 + calib.length;
+            let slopeV, interceptV, r2V;
+            if (xs.length >= 2) {
+              const mx = xs.reduce((a,b)=>a+b,0)/xs.length, my = ys.reduce((a,b)=>a+b,0)/ys.length;
+              let sxy=0, sxx=0, syy=0;
+              xs.forEach((x,i)=>{ sxy+=(x-mx)*(ys[i]-my); sxx+=(x-mx)**2; syy+=(ys[i]-my)**2; });
+              if (sxx > 0) { slopeV = sxy/sxx; interceptV = my - slopeV*mx; r2V = syy>0 ? (sxy**2)/(sxx*syy) : undefined; }
+            }
             ca.push([]);
-            ca.push(['傾き(slope)', { f: `IFERROR(SLOPE(F5:F${last},E5:E${last}),"")` }]);
-            ca.push(['切片', { f: `IFERROR(INTERCEPT(F5:F${last},E5:E${last}),"")` }]);
-            ca.push(['R2', { f: `IFERROR(RSQ(F5:F${last},E5:E${last}),"")` }]);
+            ca.push(['傾き(slope)', { f: `IFERROR(SLOPE(F5:F${last},E5:E${last}),"")`, v: slopeV }]);
+            ca.push(['切片', { f: `IFERROR(INTERCEPT(F5:F${last},E5:E${last}),"")`, v: interceptV }]);
+            ca.push(['R2', { f: `IFERROR(RSQ(F5:F${last},E5:E${last}),"")`, v: r2V }]);
             const cws = XLSX.utils.aoa_to_sheet(ca);
             cws['!cols'] = [{wch:14},{wch:14},{wch:14},{wch:14},{wch:12},{wch:12}];
             XLSX.utils.book_append_sheet(wb, cws, sheetName(`${title}_検量線`, `検量線${pageIdx + 1}`));
