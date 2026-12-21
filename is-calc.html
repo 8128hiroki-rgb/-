@@ -1021,19 +1021,35 @@
         this.pages.forEach((p, idx) => {
           const c = p.config;
           const safe = (v) => String(v ?? '').replace(/"/g, "'");
+          const has = (v) => v !== '' && v !== null && v !== undefined && String(v).trim() !== '';
+          const num = (key, v) => has(v) && isFinite(Number(v)) ? [`${key}=${Number(v)}`] : [];
+          const str = (key, v) => has(v) ? [`${key}="${safe(v)}"`] : [];
           lines.push(`\npage "${safe(c.title || `反応 ${idx + 1}`)}"`);
-          lines.push(`set sub_name="${safe(c.subName)}" sub_mw=${c.subMw || ''} sub_slope=${c.subSlope || 1} sub_rt=${c.subRt || ''} p1_name="${safe(c.prod1Name)}" p1_mw=${c.prod1Mw || ''} p1_slope=${c.prod1Slope || 1} p1_rt=${c.prod1Rt || ''} is_name="${safe(c.isName)}" is_mw=${c.isMw || ''} is_rt=${c.isRt || ''}`);
-          if (c.gcName || c.gcProgram) lines.push(`set gc="${safe(c.gcName)}" prog="${safe(c.gcProgram)}"`);
+          const setParts = [
+            ...str('sub_name', c.subName), ...num('sub_mw', c.subMw), ...num('sub_slope', c.subSlope), ...num('sub_rt', c.subRt),
+            ...str('p1_name', c.prod1Name), ...num('p1_mw', c.prod1Mw), ...num('p1_slope', c.prod1Slope), ...num('p1_rt', c.prod1Rt),
+            ...str('p2_name', c.prod2Name), ...num('p2_mw', c.prod2Mw), ...num('p2_slope', c.prod2Slope), ...num('p2_rt', c.prod2Rt),
+            ...str('p3_name', c.prod3Name), ...num('p3_mw', c.prod3Mw), ...num('p3_slope', c.prod3Slope), ...num('p3_rt', c.prod3Rt),
+            ...str('is_name', c.isName), ...num('is_mw', c.isMw), ...num('is_rt', c.isRt)
+          ];
+          if (setParts.length > 0) lines.push(`set ${setParts.join(' ')}`);
+          const gcParts = [...str('gc', c.gcName), ...str('prog', c.gcProgram)];
+          if (gcParts.length > 0) lines.push(`set ${gcParts.join(' ')}`);
+          (p.calibRows || []).forEach((r) => {
+            if ([r.massI, r.massIs, r.areaI, r.areaIs].every(has)) {
+              lines.push(`calib m_i=${Number(r.massI)} m_is=${Number(r.massIs)} a_i=${Number(r.areaI)} a_is=${Number(r.areaIs)}`);
+            }
+          });
           (p.rows || []).forEach((r, rIdx) => {
             const parts = [];
             if (r.time) parts.push(`t="${safe(r.time)}"`);
-            if (r.massSub !== '') parts.push(`m_sub=${r.massSub}`);
-            if (r.massIs !== '') parts.push(`m_is=${r.massIs}`);
-            if (r.areaSub !== '') parts.push(`sub=${r.areaSub}`);
-            if (r.areaProd1 !== '') parts.push(`p1=${r.areaProd1}`);
-            if (r.areaProd2 !== '') parts.push(`p2=${r.areaProd2}`);
-            if (r.areaProd3 !== '') parts.push(`p3=${r.areaProd3}`);
-            if (r.areaIs !== '') parts.push(`is=${r.areaIs}`);
+            if (has(r.massSub)) parts.push(`m_sub=${r.massSub}`);
+            if (has(r.massIs)) parts.push(`m_is=${r.massIs}`);
+            if (has(r.areaSub)) parts.push(`sub=${r.areaSub}`);
+            if (has(r.areaProd1)) parts.push(`p1=${r.areaProd1}`);
+            if (has(r.areaProd2)) parts.push(`p2=${r.areaProd2}`);
+            if (has(r.areaProd3)) parts.push(`p3=${r.areaProd3}`);
+            if (has(r.areaIs)) parts.push(`is=${r.areaIs}`);
             if (r.memo) parts.push(`memo="${safe(r.memo)}"`);
             if (parts.length > 0) lines.push(`r${r.run || rIdx + 1} ${parts.join(' ')}`);
           });
